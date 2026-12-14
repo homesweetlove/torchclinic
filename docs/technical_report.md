@@ -1,5 +1,7 @@
 # TorchClinic: measurement-based diagnostics for PyTorch models — technical report (draft)
 
+[한국어](technical_report.ko.md)
+
 > **Name.** The project was developed and evaluated as *ModelDoctor* and renamed
 > to TorchClinic before release (the PyPI name was taken). Stored raw data and
 > derived tables label the tool `modeldoctor`; it is the same code.

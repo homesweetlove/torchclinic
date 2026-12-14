@@ -12,8 +12,8 @@ TorchClinic는 PyTorch 모델을 측정해서 진단하는 라이브러리입니
 >
 > 개발 당시 이름은 *ModelDoctor*였습니다. EXP-000~EXP-010 실험은 NVIDIA GB10
 > (통합 메모리) 한 대에서 작은 모델 7종으로 실행했습니다. 지지되지 **않은**
-> 가설을 포함한 전체 결과는 [docs/technical_report.md](docs/technical_report.md)에
-> 있습니다.
+> 가설을 포함한 전체 결과는 [기술 보고서(한국어)](docs/technical_report.ko.md)에
+> 있습니다([영문](docs/technical_report.md)).
 >
 > 요약하면 다음과 같습니다.
 >
