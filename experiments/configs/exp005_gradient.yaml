@@ -1,0 +1,21 @@
+id: EXP-005
+title: Training stability diagnosis
+type: confirmatory
+research_question: Does the adaptive (robust-baseline) detector find controlled training anomalies earlier and with fewer false alarms than fixed thresholds?
+hypothesis: Adaptive detector has higher F1 and lower false-positive rate than fixed thresholds across scenarios.
+comparison: [fixed_thresholds, adaptive]
+independent_variables: {scenario: [normal, lr_spike, high_lr, nan_input, vanishing_deep_sigmoid, stagnation_lr_drop, layer_grad_scale]}
+dependent_variables: [detected, detection_delay_steps, detection_latency_ms_per_step, false_alarm_before_onset, false_alarm_in_normal]
+controlled_variables:
+  model: MLP 784-256-128-10 (SmallCNN on CIFAR-10 for layer_grad_scale; 16-layer MLP for deep scenarios)
+  data: MNIST train (CIFAR-10 train for layer_grad_scale)
+  steps: 300
+  batch: 128
+  onset_step: uniform integer in 120..180 (0 for from-start scenarios)
+ground_truth: Scenario label + recorded onset step; actual occurrence verified from measured quantities (loss/grad norm jump >10x, NaN present, loss plateau).
+metrics: [precision, recall, F1, false positive rate, detection delay]
+success_criteria: adaptive F1 > fixed F1
+stop_conditions: none
+seeds: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]
+statistics: run-level confusion matrix; bootstrap CI over runs
+seed: 0

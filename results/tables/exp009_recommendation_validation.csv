@@ -1,0 +1,15 @@
+model,intervention,metric,recommended,gain,gain_ci,acc_drop_pp,verdicts,n
+cnn,amp_bf16,latency_ms,1.0,0.5170979333823139,0.02578927973649068,0.010000000000002599,effective,3
+cnn,amp_fp16,latency_ms,1.0,0.46523810336883176,0.02572385793910921,-0.0033333333333329662,effective,3
+cnn,batch_x4,throughput,0.0,-0.05187930005939231,0.06619831619523632,,"harmful,ineffective",3
+cnn,channels_last,latency_ms,0.6666666666666666,0.09733356888640715,0.08307633926396403,0.0,effective,3
+copy_transfer,remove_copies_transfers,latency_ms,1.0,0.5001014856912779,0.018412965644288997,,effective,3
+mlp,amp_bf16,latency_ms,1.0,0.4538060825630024,0.040949249261588966,0.0033333333333329662,effective,3
+mlp,amp_fp16,latency_ms,1.0,0.4416597378661257,0.1294505502752995,0.0033333333333329662,effective,3
+mlp,batch_x4,throughput,1.0,0.5834024370939344,0.14226034093894188,,effective,3
+mlp,prune_cea,latency_ms,0.0,-0.09736962030786267,0.20163170914293974,0.013333333333335565,"harmful,ineffective",3
+mlp,prune_cea_without_bias_folding,latency_ms,0.0,-0.09644920262325384,0.1695340986181838,-0.013333333333331865,"harmful,ineffective",3
+mlp,prune_lowest_activity_baseline,latency_ms,0.0,-0.08981244816872393,0.1867395017961329,0.0,"harmful,ineffective",3
+mlp,prune_random_control,latency_ms,0.0,-0.0897173951359717,0.180261870470588,-0.010000000000002599,"harmful,ineffective",3
+mlp_unstable,gradient_clipping,accuracy,1.0,0.18503401360544214,0.060853626064554384,,effective,3
+transformer,activation_checkpointing,train_peak_bytes,1.0,0.7666302860691139,0.0,,effective,3

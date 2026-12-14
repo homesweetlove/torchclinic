@@ -1,0 +1,14 @@
+id: EXP-000
+title: Smoke test of the full pipeline
+type: exploratory
+research_question: Does every TorchClinic stage run on CPU and CUDA and produce reports, and how long does it take?
+hypothesis: All stages complete without stage errors on CPU and CUDA for an MLP and a CNN.
+independent_variables: {device: [cpu, cuda], model: [mlp, cnn]}
+dependent_variables: [stage_seconds, stage_errors, report_files, peak_memory]
+controlled_variables: {batch_size: 32, warmup: 5, iterations: 30, seed: 0}
+metrics: [stage error count, wall time per stage]
+success_criteria: zero stage errors; json/csv/html exported for every run
+stop_conditions: any unhandled exception
+seeds: [0]
+statistics: descriptive only
+seed: 0

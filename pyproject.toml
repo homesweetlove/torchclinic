@@ -1,0 +1,60 @@
+[build-system]
+requires = ["setuptools>=68", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "torchclinic"
+dynamic = ["version"]
+description = "Measurement-based diagnostics for PyTorch models: layer timing, memory, activation utilisation, training stability and evidence-annotated recommendations."
+readme = "README.md"
+requires-python = ">=3.10"
+license = "MIT"
+license-files = ["LICENSE"]
+authors = [{ name = "TorchClinic contributors" }]
+keywords = ["pytorch", "profiling", "diagnostics", "deep-learning", "performance"]
+classifiers = [
+  "Programming Language :: Python :: 3",
+  "Operating System :: OS Independent",
+  "Intended Audience :: Science/Research",
+  "Topic :: Scientific/Engineering :: Artificial Intelligence",
+]
+dependencies = ["torch>=2.2", "numpy>=1.24"]
+
+[project.optional-dependencies]
+monitor = ["psutil>=5.9", "nvidia-ml-py>=12"]
+experiments = ["pandas>=2", "scipy>=1.10", "matplotlib>=3.7", "pyyaml>=6", "torchvision>=0.17", "psutil>=5.9", "nvidia-ml-py>=12"]
+compare = ["torchinfo", "thop", "fvcore", "deepspeed"]
+dev = ["pytest>=7", "pytest-cov", "ruff>=0.4", "mypy>=1.8", "build", "twine"]
+
+[project.scripts]
+torchclinic = "torchclinic.cli.main:main"
+
+[project.urls]
+Homepage = "https://github.com/homesweetlove/torchclinic"
+Repository = "https://github.com/homesweetlove/torchclinic"
+Issues = "https://github.com/homesweetlove/torchclinic/issues"
+
+[tool.setuptools.dynamic]
+version = { attr = "torchclinic._version.__version__" }
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+markers = ["cuda: requires a CUDA device", "slow: long running"]
+
+[tool.ruff]
+line-length = 130
+target-version = "py310"
+src = ["src"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP", "SIM"]
+ignore = ["E501", "B008", "SIM105", "SIM108", "SIM102", "E731", "B023", "B905", "UP031"]
+
+[tool.mypy]
+python_version = "3.12"
+ignore_missing_imports = true
+check_untyped_defs = false
+warn_unused_ignores = false

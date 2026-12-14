@@ -1,0 +1,122 @@
+"""``torchclinic`` command line interface.
+
+Examples::
+
+    torchclinic analyze --model torchvision:resnet18 --input-shape 8,3,224,224 --device cuda --out report
+    torchclinic analyze --model mypkg.models:build_net --input-shape 32,784 --iterations 50
+    torchclinic env
+
+Models are built from ``module:callable`` factories – arbitrary pickled model
+files are deliberately **not** loaded (unsafe deserialisation).  ``--weights``
+accepts a state_dict file and is loaded with ``torch.load(weights_only=True)``.
+"""
+
+from __future__ import annotations
+
+import argparse
+import importlib
+import json
+import sys
+from typing import Any
+
+import torch
+
+
+def build_model(spec: str) -> torch.nn.Module:
+    if spec.startswith("torchvision:"):
+        import torchvision.models as tvm
+
+        return getattr(tvm, spec.split(":", 1)[1])(weights=None)
+    if ":" not in spec:
+        raise SystemExit("--model must be 'package.module:factory' or 'torchvision:<name>'")
+    mod, fn = spec.split(":", 1)
+    obj = getattr(importlib.import_module(mod), fn)
+    m = obj() if callable(obj) and not isinstance(obj, torch.nn.Module) else obj
+    if not isinstance(m, torch.nn.Module):
+        raise SystemExit(f"{spec} did not produce an nn.Module")
+    return m
+
+
+def _shape(s: str) -> list[int]:
+    return [int(v) for v in s.split(",") if v.strip()]
+
+
+def cmd_analyze(a: argparse.Namespace) -> int:
+    from torchclinic import AnalysisConfig, Doctor
+
+    torch.manual_seed(a.seed)
+    model = build_model(a.model)
+    if a.weights:
+        state = torch.load(a.weights, map_location="cpu", weights_only=True)
+        model.load_state_dict(state)
+    dev = torch.device(a.device if a.device != "auto" else ("cuda" if torch.cuda.is_available() else "cpu"))
+    model = model.to(dev)
+    dtype = getattr(torch, a.dtype)
+    if a.input_dtype == "long":
+        x: Any = torch.randint(0, a.vocab, _shape(a.input_shape), device=dev)
+    else:
+        x = torch.randn(_shape(a.input_shape), device=dev, dtype=dtype)
+    extra = []
+    for i in range(a.activation_batches):
+        g = torch.Generator(device="cpu").manual_seed(a.seed + i + 1)
+        if a.input_dtype == "long":
+            extra.append(torch.randint(0, a.vocab, _shape(a.input_shape), generator=g))
+        else:
+            extra.append(torch.randn(_shape(a.input_shape), generator=g).to(dtype))
+    cfg = AnalysisConfig(
+        mode=a.mode,
+        warmup=a.warmup,
+        iterations=a.iterations,
+        seed=a.seed,
+        batch_scaling=tuple(_shape(a.batch_scaling)) if a.batch_scaling else (),
+    )
+    doc = Doctor(model, cfg, name=a.name or a.model, verbose=not a.quiet)
+    res = doc.analyze(x, extra_batches=extra, trials=not a.no_trials)
+    res.summary()
+    if not a.quiet:
+        print()
+        res.recommendations()
+    if a.out:
+        paths = res.export_all(a.out, stem=a.stem)
+        print(json.dumps({k: str(v) for k, v in paths.items()}, indent=1))
+    return 0
+
+
+def cmd_env(a: argparse.Namespace) -> int:
+    from torchclinic.core.env import environment_info
+
+    print(json.dumps(environment_info(), indent=1, default=str))
+    return 0
+
+
+def main(argv: list[str] | None = None) -> int:
+    p = argparse.ArgumentParser(prog="torchclinic", description="Diagnose PyTorch models")
+    sub = p.add_subparsers(dest="cmd", required=True)
+    an = sub.add_parser("analyze", help="analyse a model built from a factory")
+    an.add_argument("--model", required=True)
+    an.add_argument("--weights", help="state_dict file (loaded with weights_only=True)")
+    an.add_argument("--input-shape", required=True)
+    an.add_argument("--input-dtype", choices=["float", "long"], default="float")
+    an.add_argument("--vocab", type=int, default=1000)
+    an.add_argument("--dtype", default="float32")
+    an.add_argument("--device", default="auto")
+    an.add_argument("--mode", choices=["standard", "detailed"], default="standard")
+    an.add_argument("--warmup", type=int, default=10)
+    an.add_argument("--iterations", type=int, default=50)
+    an.add_argument("--activation-batches", type=int, default=8, help="extra random batches for activation statistics")
+    an.add_argument("--batch-scaling", default="", help="comma separated batch sizes for memory scaling")
+    an.add_argument("--no-trials", action="store_true")
+    an.add_argument("--seed", type=int, default=0)
+    an.add_argument("--name")
+    an.add_argument("--out", help="output directory for report.{json,csv,html}")
+    an.add_argument("--stem", default="report")
+    an.add_argument("--quiet", action="store_true")
+    an.set_defaults(func=cmd_analyze)
+    en = sub.add_parser("env", help="print environment information")
+    en.set_defaults(func=cmd_env)
+    a = p.parse_args(argv)
+    return int(a.func(a))
+
+
+if __name__ == "__main__":
+    sys.exit(main())

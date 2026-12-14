@@ -1,0 +1,14 @@
+id: EXP-002
+title: Comparison with existing tools on shared functionality
+type: confirmatory-descriptive
+research_question: How do parameter / FLOP counts, latency estimates and analysis overhead of TorchClinic compare with PyTorch Profiler, torchinfo, THOP, fvcore and DeepSpeed FLOPs profiler under identical conditions?
+hypothesis: Parameter counts agree exactly across tools; MAC counts agree within 5 % for conv/linear-dominated models; differences are explained by op coverage conventions.
+independent_variables: {tool: [torchclinic, torch_profiler, torchinfo, thop, fvcore, deepspeed], model: [mlp, cnn, resnet18, mobilenet_v3_small, lstm, transformer, unet]}
+dependent_variables: [params, macs, latency_estimate_ms, tool_wall_time_s, success]
+controlled_variables: {device: cuda, batch_size: 8, reference_latency: torch.utils.benchmark.Timer blocked_autorange}
+metrics: [relative MAC difference vs median of tools, latency error vs reference, tool wall time]
+success_criteria: every tool attempted on every model; failures recorded as failed, unsupported features as N/A
+stop_conditions: none
+seeds: [0, 1, 2]
+statistics: mean and 95% CI of latency error over seeds
+seed: 0

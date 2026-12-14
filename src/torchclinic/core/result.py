@@ -1,0 +1,212 @@
+"""Analysis result container and exporters."""
+
+from __future__ import annotations
+
+import csv
+import json
+import math
+from pathlib import Path
+from typing import Any
+
+import numpy as np
+
+from torchclinic.core.utils import fmt_bytes, fmt_num
+
+
+def to_jsonable(o: Any) -> Any:
+    if isinstance(o, dict):
+        return {str(k): to_jsonable(v) for k, v in o.items() if not str(k).startswith("_")}
+    if isinstance(o, (list, tuple)):
+        return [to_jsonable(v) for v in o]
+    if isinstance(o, (np.integer,)):
+        return int(o)
+    if isinstance(o, (np.floating, float)):
+        f = float(o)
+        return None if not math.isfinite(f) else f
+    if isinstance(o, np.ndarray):
+        return to_jsonable(o.tolist())
+    if isinstance(o, bool) or o is None:
+        return o
+    if isinstance(o, str):
+        return str(o)  # plain str: subclasses such as torch.TorchVersion break yaml.safe_dump
+    if isinstance(o, int):
+        return int(o)
+    return str(o)
+
+
+class AnalysisResult:
+    def __init__(self, data: dict[str, Any]) -> None:
+        self.data = data
+
+    def __getitem__(self, k: str) -> Any:
+        return self.data[k]
+
+    def get(self, k: str, default: Any = None) -> Any:
+        return self.data.get(k, default)
+
+    # ------------------------------------------------------------------ tables
+    def layer_table(self) -> list[dict[str, Any]]:
+        d = self.data
+        timing = d.get("timing") or {}
+        st = (d.get("structure") or {}).get("layers", {})
+        cen = (d.get("census") or {}).get("exclusive", {})
+        act = (d.get("activations") or {}).get("layers", {})
+        bn = {r["layer"]: r for r in (d.get("bottlenecks") or {}).get("ranking", [])}
+        names = list(st) or list(timing)
+        rows = []
+        for n in names:
+            t = timing.get(n, {})
+            c = cen.get(n, {})
+            a = act.get(n, {})
+            b = bn.get(n, {})
+            rows.append(
+                {
+                    "layer": n,
+                    "type": st.get(n, {}).get("type"),
+                    "depth": st.get(n, {}).get("depth"),
+                    "params_own": st.get(n, {}).get("params_own"),
+                    "calls": st.get(n, {}).get("calls"),
+                    "output_shape": json.dumps(st.get(n, {}).get("output_shape")),
+                    "fwd_exclusive_ms_mean": t.get("exclusive_ms", {}).get("mean"),
+                    "fwd_exclusive_ms_p95": t.get("exclusive_ms", {}).get("p95"),
+                    "fwd_inclusive_ms_mean": t.get("inclusive_ms", {}).get("mean"),
+                    "fwd_cv": t.get("exclusive_ms", {}).get("cv"),
+                    "host_exclusive_ms_mean": t.get("host_exclusive_ms", {}).get("mean"),
+                    "bwd_ms_mean": t.get("backward_ms", {}).get("mean"),
+                    "time_share": t.get("share_mean"),
+                    "flops": c.get("flops"),
+                    "macs": (c.get("flops") or 0) / 2 if c else None,
+                    "flops_pointwise": c.get("flops_pointwise"),
+                    "bytes_read": c.get("bytes_read"),
+                    "bytes_written": c.get("bytes_written"),
+                    "saved_activation_bytes": c.get("saved_bytes"),
+                    "copy_bytes": c.get("copy_bytes"),
+                    "xfer_bytes": c.get("xfer_bytes"),
+                    "ops": c.get("ops"),
+                    "bottleneck_rank": b.get("rank"),
+                    "bottleneck_flagged": b.get("flagged"),
+                    "bottleneck_type": b.get("type"),
+                    "evidence": b.get("evidence"),
+                    "act_family": a.get("family"),
+                    "act_units": a.get("units"),
+                    "act_sparsity": a.get("sparsity"),
+                    "act_removable_fraction": a.get("removable_fraction"),
+                }
+            )
+        return rows
+
+    # ------------------------------------------------------------------ text
+    def summary(self, print_out: bool = True, top: int = 10) -> str:
+        d = self.data
+        L: list[str] = []
+        dev = d.get("device", {})
+        L.append(f"TorchClinic report — {d.get('model_name')}")
+        L.append(f"device: {dev.get('name')} ({dev.get('type')}, {dev.get('memory_model', '')})")
+        s = d.get("structure")
+        if s:
+            L.append(
+                f"parameters: {fmt_num(s['total_params'])} total, {fmt_num(s['trainable_params'])} trainable, "
+                f"{fmt_bytes(s['param_bytes'])}; shared params: {len(s['shared_parameters'])}"
+            )
+        cen = d.get("census")
+        if cen:
+            tot = cen["total"]
+            L.append(
+                f"forward FLOPs: {fmt_num(tot['flops'])} (MACs {fmt_num(tot['flops'] / 2)}) "
+                f"+ pointwise {fmt_num(tot['flops_pointwise'])}; traffic est. "
+                f"{fmt_bytes(tot['bytes_read'] + tot['bytes_written'])}; saved activations {fmt_bytes(tot['saved_bytes'])}"
+            )
+            if cen.get("unsupported_ops"):
+                L.append(f"ops without FLOP formula: {', '.join(list(cen['unsupported_ops'])[:8])}")
+        lat = d.get("latency")
+        if lat:
+            L.append(
+                f"latency (batch {d.get('batch_size')}): p50 {lat['p50']:.3f} ms  p95 {lat['p95']:.3f}  "
+                f"p99 {lat['p99']:.3f}  (n={lat['n']}, cv {lat['cv']:.3f}); "
+                f"throughput {d['throughput']['samples_per_s']:.1f} samples/s"
+            )
+        lt = d.get("latency_train")
+        if lt:
+            L.append(f"forward+backward: p50 {lt['p50']:.3f} ms")
+        ho = d.get("hook_overhead")
+        if ho and ho.get("overhead_ratio") is not None:
+            L.append(f"layer-timing hook overhead: {ho['overhead_ratio'] * 100:+.1f}% on root forward")
+        mem = d.get("memory") or {}
+        dyn = mem.get("dynamic", {})
+        if dyn:
+
+            def v(k: str) -> str:
+                return fmt_bytes((dyn.get(k) or {}).get("value"))
+
+            L.append(
+                f"memory: params {fmt_bytes(mem['static']['parameters']['value'])}, inference peak {v('inference_peak_allocated')}, "
+                f"train peak {v('train_peak_allocated')}, reserved {v('reserved')}"
+            )
+            L.append(f"  note: {d.get('memory_model_note')}")
+        bn = d.get("bottlenecks")
+        if bn:
+            L.append(f"top layers by exclusive time (flag: CI-low share >= {bn['tau']:.0%}):")
+            for r in bn["ranking"][:top]:
+                L.append(
+                    f"  {r['rank']:>2}. {r['layer'][:40]:40s} {r['share_mean'] * 100:5.1f}% "
+                    f"[{r['share_ci'][0] * 100:4.1f},{r['share_ci'][1] * 100:4.1f}] {r['exclusive_ms']:.4f} ms "
+                    f"type={r['type']:<9s} {'FLAG' if r['flagged'] else '    '} evidence={r['evidence']}"
+                )
+        act = d.get("activations")
+        if act:
+            tot_rem = sum(len(a.get("removable_units", [])) for a in act["layers"].values())
+            L.append(f"activation units analysed: {act['total_units']}, removable candidates: {tot_rem}")
+        st = d.get("stability")
+        if st:
+            L.append(f"training steps monitored: {st['steps']}; events: {st['event_counts']}")
+        recs = d.get("recommendations", [])
+        L.append(f"recommendations: {len(recs)} (see .recommendations())")
+        for e in d.get("errors", []):
+            L.append(f"  [stage error] {e['stage']}: {e['error']}")
+        text = "\n".join(L)
+        if print_out:
+            print(text)
+        return text
+
+    def recommendations(self, print_out: bool = True) -> list[dict[str, Any]]:
+        recs = self.data.get("recommendations", [])
+        if print_out:
+            for r in recs:
+                ver = " [needs verification]" if r["needs_verification"] else ""
+                print(
+                    f"#{r['priority']} [{r['category']}] {r['title']}  (evidence={r['evidence']}, "
+                    f"effect={r['effect_kind']}, risk={r['risk']}, effort={r['effort']}){ver}"
+                )
+                print(
+                    f"    problem: {r['problem']}\n    cause:   {r['cause']}\n    action:  {r['action']}\n"
+                    f"    effect:  {r['expected_effect']}\n    risks:   {r['risks']}"
+                )
+        return recs
+
+    # ------------------------------------------------------------------ export
+    def to_dict(self) -> dict[str, Any]:
+        return to_jsonable(self.data)
+
+    def export(self, path: str | Path) -> Path:
+        p = Path(path)
+        p.parent.mkdir(parents=True, exist_ok=True)
+        suf = p.suffix.lower()
+        if suf == ".json":
+            p.write_text(json.dumps(self.to_dict(), indent=1))
+        elif suf == ".csv":
+            rows = self.layer_table()
+            with p.open("w", newline="") as f:
+                w = csv.DictWriter(f, fieldnames=list(rows[0]) if rows else ["layer"])
+                w.writeheader()
+                w.writerows(rows)
+        elif suf in (".html", ".htm"):
+            from torchclinic.visualization.html import render_html
+
+            p.write_text(render_html(self))
+        else:
+            raise ValueError(f"unsupported export format {suf!r}; use .json, .csv or .html")
+        return p
+
+    def export_all(self, directory: str | Path, stem: str = "report") -> dict[str, Path]:
+        d = Path(directory)
+        return {ext: self.export(d / f"{stem}.{ext}") for ext in ("json", "csv", "html")}

@@ -1,0 +1,7 @@
+id: EXP-007
+title: Component ablation of MMBD / DCE / OPR
+type: confirmatory (secondary analysis of EXP-003 and EXP-009 raw data)
+ablations: [no_timing (FLOPs location), no_memory_metrics (type from compute floor only), no_repeats (single iteration), no_confidence (mean share >= tau, no CI), no_exclusive (inclusive time), OPR_no_evidence, OPR_no_risk_effort]
+dependent_variables: [F1, top1, type_accuracy, spearman]
+statistics: paired bootstrap difference vs full method
+seed: 0

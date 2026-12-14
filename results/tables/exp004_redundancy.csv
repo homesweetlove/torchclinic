@@ -1,0 +1,17 @@
+arch,act,condition,pairs_recall,false_redundant
+cnn,relu,batch_size,1.0,0.0
+cnn,relu,input_order,1.0,0.0
+cnn,relu,input_shift,1.0,0.0
+cnn,relu,n_samples,1.0,0.0
+mlp,gelu,batch_size,1.0,1.2333333333333334
+mlp,gelu,input_order,1.0,3.8333333333333335
+mlp,gelu,input_shift,1.0,1.7555555555555555
+mlp,gelu,n_samples,1.0,1.2416666666666667
+mlp,relu,batch_size,1.0,1.6333333333333333
+mlp,relu,input_order,1.0,3.966666666666667
+mlp,relu,input_shift,0.9991452991452991,2.1444444444444444
+mlp,relu,n_samples,1.0,1.7416666666666667
+mlp,tanh,batch_size,1.0,0.23333333333333334
+mlp,tanh,input_order,1.0,0.0
+mlp,tanh,input_shift,1.0,0.0
+mlp,tanh,n_samples,1.0,0.23333333333333334

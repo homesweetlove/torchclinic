@@ -1,0 +1,9 @@
+scenario,occurred,fixed,adaptive,fixed_delay,adaptive_delay,fixed_alarm_runs,adaptive_alarm_runs,observe_ms
+deep_normal,0.0,0.0,0.0,,,1.0,0.0,2.9630661859797938
+high_lr,1.0,1.0,0.9,0.0,14.0,1.0,1.0,0.9473609729514768
+layer_grad_scale,1.0,0.0,1.0,,1.0,1.0,1.0,1.448412595782429
+lr_spike,1.0,1.0,1.0,0.0,0.0,1.0,1.0,0.9287917140560845
+nan_input,1.0,1.0,1.0,0.0,0.0,1.0,1.0,0.9479572801695516
+normal,0.0,0.0,0.0,,,0.0,0.0,0.9354021887605388
+stagnation_lr_drop,1.0,1.0,1.0,4.0,29.0,1.0,1.0,0.8860027870008101
+vanishing_deep_sigmoid,1.0,1.0,1.0,0.0,2.0,1.0,1.0,2.926970456261188

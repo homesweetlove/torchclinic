@@ -1,0 +1,22 @@
+| model              | op                                |   count |
+|:-------------------|:----------------------------------|--------:|
+| cnn                | aten.cudnn_batch_norm             |       3 |
+| cnn                | aten.max_pool2d_with_indices      |       2 |
+| cnn                | aten.mean                         |       1 |
+| lstm               | aten._cudnn_rnn                   |       1 |
+| lstm               | aten.empty                        |       1 |
+| lstm               | aten.set_                         |       1 |
+| lstm               | aten.zeros                        |       2 |
+| mobilenet_v3_small | aten.cudnn_batch_norm             |      34 |
+| mobilenet_v3_small | aten.hardswish_                   |      19 |
+| mobilenet_v3_small | aten.mean                         |      10 |
+| resnet18           | aten.cudnn_batch_norm             |      20 |
+| resnet18           | aten.max_pool2d_with_indices      |       1 |
+| resnet18           | aten.mean                         |       1 |
+| transformer        | aten._native_multi_head_attention |       4 |
+| transformer        | aten.embedding                    |       1 |
+| transformer        | aten.mean                         |       1 |
+| transformer        | aten.native_layer_norm            |       9 |
+| unet               | aten.cat                          |       3 |
+| unet               | aten.cudnn_batch_norm             |      14 |
+| unet               | aten.max_pool2d_with_indices      |       3 |

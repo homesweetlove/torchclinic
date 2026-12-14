@@ -1,0 +1,7 @@
+id: EXP-010
+title: Reproducibility and compatibility
+type: confirmatory-descriptive
+independent_variables: {device: [cpu, cuda], dtype: [float32, float16, bfloat16], batch: [1, 8, 64], input_hw: [32, 64, 128], seed: [0, 1, 2, 3, 4], model: [mlp, cnn, resnet18, transformer]}
+dependent_variables: [runs_ok, flops_identical_across_seeds_devices, params_identical, latency_cv_across_seeds, top5_bottleneck_overlap_across_seeds]
+notes: Only hardware-supported conditions are run; unsupported combinations are recorded as not-run with reason.
+seed: 0
