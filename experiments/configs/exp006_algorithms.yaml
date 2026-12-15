@@ -1,0 +1,9 @@
+id: EXP-006
+title: Own algorithms vs baselines
+type: confirmatory (secondary analysis of EXP-003/004/009 raw data)
+research_question: Do the composite algorithms (MMBD, CEA, DCE, OPR) provide more useful output than single-metric, fixed-threshold and simple-composite alternatives?
+comparison: {MMBD: [single metric, fixed threshold without CI, simple composite (mean rank of time and FLOPs)], CEA: [sparsity-only, cost-only], DCE: [none (all findings equal)], OPR: [benefit-only, random]}
+dependent_variables: [F1, top-1, Spearman rho with realised gains, precision per evidence level, ECE]
+success_criteria: composite method better than single-metric baseline with CI not overlapping; otherwise reported as negative result
+statistics: bootstrap 95% CI over scenarios / runs
+seed: 0

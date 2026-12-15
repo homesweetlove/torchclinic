@@ -1,0 +1,17 @@
+id: EXP-014
+title: Profiling overhead on larger models (v2 scaling)
+type: confirmatory-descriptive
+research_question: How does the relative overhead of each TorchClinic component change from 0.1-11 M (EXP-008) to 25-90 M parameter models?
+hypothesis: Relative layer-timer overhead decreases with per-layer work (larger models have lower overhead than the EXP-008 models).
+models:
+  - {name: resnet50, hw: 224, batch: 32}
+  - {name: vit_b_16, hw: 224, batch: 32}
+  - {name: transformer_base, seq: 256, batch: 16}
+  - {name: unet, label: unet_w64, w: 64, hw: 128, batch: 8}
+quick_models:
+  - {name: resnet50, hw: 64, batch: 2}
+  - {name: transformer_base, seq: 32, batch: 2}
+controlled_variables: {device: cuda, batch: 32, warmup: 10, iterations: 50}
+seeds: [0, 1, 2]
+statistics: median over iterations per seed, mean and 95% CI over seeds, relative overhead
+seed: 0

@@ -1,0 +1,121 @@
+family,seed,recommended,rec_evidence,metric,before,after,gain,verdict,effective,d,layers,batch,seq,saved_bytes,param_bytes,step_ms_before,step_ms_after,lr,hidden,nonfinite_before,nonfinite_after,kind,severity,pos,outputs_identical,rec_title
+checkpointing,17000,False,,train_total_peak_bytes,20143616.0,23700992.0,-0.17660066593803217,harmful,False,128.0,4.0,1.0,128.0,3750464.0,3949584.0,4.837137064896524,6.095074466429651,,,,,,,,,
+checkpointing,17001,False,,train_total_peak_bytes,33159680.0,23700992.0,0.28524666100517254,effective,True,128.0,4.0,1.0,512.0,15000128.0,3949584.0,4.49653051327914,6.937950500287116,,,,,,,,,
+checkpointing,17002,False,,train_total_peak_bytes,180848640.0,160964096.0,0.10995130513560954,effective,True,256.0,8.0,16.0,32.0,63594624.0,26826768.0,8.884780923835933,13.04156903643161,,,,,,,,,
+checkpointing,17003,False,,train_total_peak_bytes,70956032.0,85147136.0,-0.19999855685278456,harmful,False,256.0,4.0,1.0,32.0,1873472.0,14190608.0,4.681673599407077,7.251029019244015,,,,,,,,,
+checkpointing,17004,True,moderate,train_total_peak_bytes,2804819968.0,2456374784.0,0.12423085544718997,effective,True,1024.0,8.0,64.0,32.0,1016627328.0,409296912.0,162.9963363520801,211.7705581476912,,,,,,,,,
+checkpointing,17005,True,moderate,train_total_peak_bytes,175462400.0,106589696.0,0.39252115552961775,effective,True,128.0,2.0,64.0,128.0,130580512.0,2363408.0,7.020349963568151,9.050276479683816,,,,,,,,,
+checkpointing,17006,False,,train_total_peak_bytes,156553216.0,177409536.0,-0.13322191988697313,harmful,False,512.0,2.0,4.0,128.0,32571424.0,28327952.0,5.227718502283096,7.0271025178954005,,,,,,,,,
+checkpointing,17007,False,,train_total_peak_bytes,535333888.0,589884928.0,-0.10190096540273572,harmful,False,1024.0,2.0,1.0,128.0,15231008.0,106987536.0,13.953876565210521,13.93830101005733,,,,,,,,,
+checkpointing,17008,False,,train_total_peak_bytes,19181568.0,16293376.0,0.15057121503309845,effective,True,128.0,2.0,16.0,32.0,8167456.0,2363408.0,3.634943044744432,5.16949500888586,,,,,,,,,
+checkpointing,17009,True,moderate,train_total_peak_bytes,1427675136.0,1247038976.0,0.1265246942004599,effective,True,1024.0,4.0,64.0,32.0,512655424.0,207757328.0,76.97116758208722,106.61525756586343,,,,,,,,,
+checkpointing,17010,True,moderate,train_total_peak_bytes,206026752.0,114639872.0,0.44356802751518404,effective,True,256.0,4.0,16.0,128.0,128237632.0,14190608.0,9.370291023515165,11.489617405459285,,,,,,,,,
+checkpointing,17011,False,,train_total_peak_bytes,39365632.0,47238656.0,-0.19999739874619565,harmful,False,256.0,2.0,4.0,32.0,4077600.0,7872528.0,2.5810839142650366,3.8341653998941183,,,,,,,,,
+checkpointing,17012,False,,train_total_peak_bytes,70956032.0,72510976.0,-0.021914190466569495,ineffective,False,256.0,4.0,1.0,128.0,7490624.0,14190608.0,4.995079943910241,7.454612059518695,,,,,,,,,
+checkpointing,17013,True,moderate,train_total_peak_bytes,739053568.0,680243712.0,0.07957455121845781,effective,True,1024.0,2.0,4.0,512.0,260423712.0,106987536.0,47.522732987999916,52.70385998301208,,,,,,,,,
+checkpointing,17014,False,,train_total_peak_bytes,2047405056.0,2456374784.0,-0.19975027745560084,harmful,False,1024.0,8.0,1.0,128.0,59332736.0,409296912.0,53.67549601942301,54.7259469749406,,,,,,,,,
+checkpointing,17015,True,moderate,train_total_peak_bytes,323222528.0,121323008.0,0.6246455692593308,effective,True,128.0,4.0,16.0,512.0,256778304.0,3949584.0,15.746069024316967,21.2199391098693,,,,,,,,,
+checkpointing,17016,True,moderate,train_total_peak_bytes,2765809664.0,-1442041344.0,1.5213812659525077,effective,True,512.0,8.0,16.0,512.0,2033352832.0,103985168.0,204.43396409973502,270.8393770735711,,,,,,,,,
+checkpointing,17017,False,,train_total_peak_bytes,277322752.0,328723968.0,-0.1853479948158022,harmful,False,512.0,4.0,1.0,128.0,14970944.0,53547024.0,8.621759130619466,9.801033535040915,,,,,,,,,
+checkpointing,17018,False,,train_total_peak_bytes,65034240.0,42735104.0,0.34288301054951975,effective,True,128.0,8.0,16.0,32.0,31834240.0,7121936.0,6.183650926686823,10.050384444184601,,,,,,,,,
+checkpointing,17019,False,,train_total_peak_bytes,536431616.0,643468800.0,-0.19953556205009362,harmful,False,1024.0,2.0,1.0,512.0,60911648.0,106987536.0,18.011594540439546,21.794752101413906,,,,,,,,,
+checkpointing,17020,False,,train_total_peak_bytes,110268416.0,-118686720.0,2.0763437465175887,effective,True,256.0,2.0,4.0,512.0,65179680.0,7872528.0,5.070983897894621,6.8494954612106085,,,,,,,,,
+checkpointing,17021,False,,train_total_peak_bytes,20469760.0,11064832.0,0.4594547273636818,effective,True,128.0,4.0,4.0,32.0,4014144.0,3949584.0,3.7342699943110347,5.9969075955450535,,,,,,,,,
+checkpointing,17022,False,,train_total_peak_bytes,298326016.0,336211456.0,-0.1269934164910378,harmful,False,512.0,4.0,16.0,32.0,64102464.0,53547024.0,10.818484472110868,13.183424947783351,,,,,,,,,
+checkpointing,17023,False,,train_total_peak_bytes,96679936.0,85147136.0,0.11928845298366768,effective,True,256.0,4.0,16.0,32.0,32071744.0,14190608.0,4.926528548821807,7.966857519932091,,,,,,,,,
+checkpointing,17024,True,moderate,train_total_peak_bytes,401442816.0,177722368.0,0.5572909492544014,effective,True,256.0,8.0,16.0,128.0,254328960.0,26826768.0,17.760619521141052,21.13995561376214,,,,,,,,,
+checkpointing,17025,False,,train_total_peak_bytes,93595648.0,43630080.0,0.5338449924509311,effective,True,128.0,4.0,64.0,32.0,64225344.0,3949584.0,4.426203551702201,6.123275030404329,,,,,,,,,
+checkpointing,17026,True,moderate,train_total_peak_bytes,2763909120.0,918755840.0,0.6675882599207893,effective,True,512.0,8.0,64.0,128.0,2033451136.0,103985168.0,194.36928909271955,247.19002447091043,,,,,,,,,
+checkpointing,17027,False,,train_total_peak_bytes,583018496.0,646180352.0,-0.10833593862517871,harmful,False,512.0,8.0,4.0,128.0,127090816.0,103985168.0,19.620427628979087,26.31624403875321,,,,,,,,,
+checkpointing,17028,False,,train_total_peak_bytes,148130816.0,178605568.0,-0.2057286446055897,harmful,False,512.0,2.0,4.0,32.0,8149024.0,28327952.0,5.560174002312124,5.983019946143031,,,,,,,,,
+checkpointing,17029,True,moderate,train_total_peak_bytes,2810161152.0,2461519360.0,0.12406469705549471,effective,True,1024.0,8.0,4.0,512.0,1016381568.0,409296912.0,175.2742975950241,223.3158890157938,,,,,,,,,
+checkpointing,17030,True,moderate,train_total_peak_bytes,1429673984.0,1249037824.0,0.12634779818445657,effective,True,1024.0,4.0,4.0,512.0,512409664.0,207757328.0,82.07177650183439,108.68191556073725,,,,,,,,,
+checkpointing,17031,False,,train_total_peak_bytes,155461632.0,179654144.0,-0.1556172522362302,harmful,False,512.0,2.0,1.0,512.0,30468128.0,28327952.0,6.059667910449207,7.570189074613154,,,,,,,,,
+checkpointing,17032,True,moderate,train_total_peak_bytes,741150720.0,681292288.0,0.08076418248639089,effective,True,1024.0,2.0,64.0,32.0,260669472.0,106987536.0,39.101969450712204,54.93388755712658,,,,,,,,,
+checkpointing,17033,True,moderate,train_total_peak_bytes,275140608.0,34743296.0,0.8737253062986616,effective,True,512.0,2.0,64.0,32.0,130383904.0,28327952.0,11.722368886694312,14.767547603696585,,,,,,,,,
+checkpointing,17034,False,,train_total_peak_bytes,2047831040.0,2458471936.0,-0.20052479329544687,harmful,False,1024.0,8.0,1.0,32.0,14836352.0,409296912.0,42.899272055365145,49.15064305532724,,,,,,,,,
+checkpointing,17035,True,moderate,train_total_peak_bytes,360684032.0,225687040.0,0.3742804782663625,effective,True,256.0,2.0,16.0,512.0,260718624.0,7872528.0,20.632111467421055,24.276734911836684,,,,,,,,,
+checkpointing,17036,True,moderate,train_total_peak_bytes,175462400.0,106589696.0,0.39252115552961775,effective,True,128.0,2.0,64.0,128.0,130580512.0,2363408.0,7.717891945503652,9.67741897329688,,,,,,,,,
+checkpointing,17037,False,,train_total_peak_bytes,2046979072.0,2456374784.0,-0.19999994997506257,harmful,False,1024.0,8.0,4.0,32.0,63539328.0,409296912.0,49.2785390233621,60.688061523251235,,,,,,,,,
+checkpointing,17038,True,moderate,train_total_peak_bytes,175462400.0,106589696.0,0.39252115552961775,effective,True,128.0,2.0,16.0,512.0,130555936.0,2363408.0,8.599479566328228,10.910133481957018,,,,,,,,,
+checkpointing,17039,True,moderate,train_total_peak_bytes,-3538719744.0,121323008.0,1.0342844352694802,effective,True,128.0,4.0,64.0,128.0,256802880.0,3949584.0,12.802132405340672,17.24042440764606,,,,,,,,,
+clipping,17100,True,moderate,accuracy,0.9508,0.944,-0.00715187210769881,ineffective,False,,,,,,,,,0.05,"(512, 256)",0.0,0.0,,,,,
+clipping,17101,True,moderate,accuracy,0.098,0.904,8.224489795918368,effective,True,,,,,,,,,0.4,"(1024, 1024, 1024, 1024)",277.0,0.0,,,,,
+clipping,17102,True,moderate,accuracy,0.9482,0.9495,0.0013710187724108498,ineffective,False,,,,,,,,,0.1,"(1024, 1024, 1024, 1024)",0.0,0.0,,,,,
+clipping,17103,True,strong,accuracy,0.098,0.9091,8.276530612244898,effective,True,,,,,,,,,0.4,"(512, 256)",265.0,0.0,,,,,
+clipping,17104,True,moderate,accuracy,0.9455,0.9422,-0.0034902168164991747,ineffective,False,,,,,,,,,0.2,"(1024, 1024, 1024, 1024)",0.0,0.0,,,,,
+clipping,17105,True,moderate,accuracy,0.9597,0.9582,-0.0015629884338855327,ineffective,False,,,,,,,,,0.05,"(512, 256)",0.0,0.0,,,,,
+clipping,17106,True,moderate,accuracy,0.948,0.934,-0.014767932489451373,ineffective,False,,,,,,,,,0.2,"(1024, 1024, 1024, 1024)",0.0,0.0,,,,,
+clipping,17107,True,moderate,accuracy,0.9466,0.954,0.007817451933234696,ineffective,False,,,,,,,,,0.1,"(512, 256)",0.0,0.0,,,,,
+clipping,17108,True,moderate,accuracy,0.098,0.1135,0.15816326530612243,effective,True,,,,,,,,,0.8,"(512, 256)",281.0,0.0,,,,,
+clipping,17109,True,moderate,accuracy,0.098,0.7685,6.841836734693877,effective,True,,,,,,,,,0.8,"(1024, 1024, 1024, 1024)",282.0,0.0,,,,,
+clipping,17110,True,moderate,accuracy,0.9272,0.9471,0.021462467644521168,ineffective,False,,,,,,,,,0.2,"(512, 256)",0.0,0.0,,,,,
+clipping,17111,False,,accuracy,0.9384,0.9326,-0.006180733162830378,ineffective,False,,,,,,,,,0.02,"(512, 256)",0.0,0.0,,,,,
+clipping,17112,True,moderate,accuracy,0.098,0.102,0.04081632653061214,ineffective,False,,,,,,,,,0.8,"(512, 256)",279.0,0.0,,,,,
+clipping,17113,True,moderate,accuracy,0.9384,0.9412,0.0029838022165388158,ineffective,False,,,,,,,,,0.05,"(1024, 1024, 1024, 1024)",0.0,0.0,,,,,
+clipping,17114,True,moderate,accuracy,0.098,0.1033,0.054081632653061214,effective,True,,,,,,,,,1.6,"(512, 256)",286.0,0.0,,,,,
+clipping,17115,True,moderate,accuracy,0.9494,0.9471,-0.002422582683800262,ineffective,False,,,,,,,,,0.05,"(1024, 1024, 1024, 1024)",0.0,0.0,,,,,
+clipping,17116,True,moderate,accuracy,0.098,0.0982,0.002040816326530529,ineffective,False,,,,,,,,,1.6,"(1024, 1024, 1024, 1024)",287.0,0.0,,,,,
+clipping,17117,True,moderate,accuracy,0.098,0.0958,-0.02244897959183681,ineffective,False,,,,,,,,,1.6,"(512, 256)",286.0,0.0,,,,,
+clipping,17118,True,moderate,accuracy,0.953,0.9546,0.0016789087093389778,ineffective,False,,,,,,,,,0.1,"(512, 256)",0.0,0.0,,,,,
+clipping,17119,False,,accuracy,0.9492,0.9426,-0.0069532237673831125,ineffective,False,,,,,,,,,0.02,"(512, 256)",0.0,0.0,,,,,
+clipping,17120,True,moderate,accuracy,0.9534,0.952,-0.0014684287812041826,ineffective,False,,,,,,,,,0.05,"(1024, 1024, 1024, 1024)",0.0,0.0,,,,,
+clipping,17121,True,strong,accuracy,0.098,0.9436,8.628571428571428,effective,True,,,,,,,,,0.2,"(1024, 1024, 1024, 1024)",245.0,0.0,,,,,
+clipping,17122,True,moderate,accuracy,0.9314,0.9466,0.01631951900365041,ineffective,False,,,,,,,,,0.2,"(1024, 1024, 1024, 1024)",0.0,0.0,,,,,
+clipping,17123,True,moderate,accuracy,0.098,0.7057,6.201020408163266,effective,True,,,,,,,,,0.8,"(1024, 1024, 1024, 1024)",285.0,0.0,,,,,
+clipping,17124,True,moderate,accuracy,0.9603,0.9573,-0.0031240237425804464,ineffective,False,,,,,,,,,0.1,"(512, 256)",0.0,0.0,,,,,
+clipping,17125,True,strong,accuracy,0.098,0.9028,8.212244897959184,effective,True,,,,,,,,,0.4,"(512, 256)",271.0,0.0,,,,,
+clipping,17126,True,moderate,accuracy,0.9589,0.9559,-0.0031285848367921605,ineffective,False,,,,,,,,,0.05,"(1024, 1024, 1024, 1024)",0.0,0.0,,,,,
+clipping,17127,True,moderate,accuracy,0.9571,0.9589,0.0018806812245324668,ineffective,False,,,,,,,,,0.1,"(512, 256)",0.0,0.0,,,,,
+clipping,17128,True,moderate,accuracy,0.9538,0.9589,0.005347032920947781,ineffective,False,,,,,,,,,0.1,"(512, 256)",0.0,0.0,,,,,
+clipping,17129,True,moderate,accuracy,0.9547,0.9508,-0.004085052896197774,ineffective,False,,,,,,,,,0.05,"(1024, 1024, 1024, 1024)",0.0,0.0,,,,,
+clipping,17130,True,moderate,accuracy,0.9292,0.9441,0.016035299182092146,ineffective,False,,,,,,,,,0.2,"(512, 256)",0.0,0.0,,,,,
+clipping,17131,True,moderate,accuracy,0.9553,0.9533,-0.0020935831675913345,ineffective,False,,,,,,,,,0.1,"(512, 256)",0.0,0.0,,,,,
+clipping,17132,False,,accuracy,0.9475,0.9403,-0.007598944591029007,ineffective,False,,,,,,,,,0.02,"(512, 256)",0.0,0.0,,,,,
+clipping,17133,True,moderate,accuracy,0.098,0.14,0.42857142857142866,effective,True,,,,,,,,,0.8,"(512, 256)",282.0,0.0,,,,,
+clipping,17134,False,,accuracy,0.9489,0.9444,-0.004742333227948097,ineffective,False,,,,,,,,,0.02,"(512, 256)",0.0,0.0,,,,,
+clipping,17135,True,moderate,accuracy,0.9569,0.951,-0.006165743546870118,ineffective,False,,,,,,,,,0.05,"(1024, 1024, 1024, 1024)",0.0,0.0,,,,,
+clipping,17136,True,moderate,accuracy,0.9479,0.9529,0.005274818018778357,ineffective,False,,,,,,,,,0.1,"(1024, 1024, 1024, 1024)",0.0,0.0,,,,,
+clipping,17137,False,,accuracy,0.9479,0.9428,-0.005380314379153913,ineffective,False,,,,,,,,,0.02,"(512, 256)",0.0,0.0,,,,,
+clipping,17138,True,moderate,accuracy,0.098,0.1028,0.04897959183673468,ineffective,False,,,,,,,,,1.6,"(512, 256)",288.0,0.0,,,,,
+clipping,17139,True,strong,accuracy,0.098,0.9046,8.230612244897959,effective,True,,,,,,,,,0.4,"(512, 256)",270.0,0.0,,,,,
+data_movement,17200,True,strong,latency_ms,0.5238080024719238,0.4543839991092682,0.13253711862940998,effective,True,512.0,,256.0,,,,,,,,,,transfer,2.0,8.0,True,transfer-bound bottleneck in blocks.8
+data_movement,17201,True,strong,latency_ms,0.5175839960575104,0.4544000029563904,0.12207485853967445,effective,True,512.0,,256.0,,,,,,,,,,transfer,2.0,3.0,True,transfer-bound bottleneck in blocks.3
+data_movement,17202,False,,latency_ms,0.4957279860973358,0.45822399854660034,0.07565436812633691,effective,True,512.0,,256.0,,,,,,,,,,copy,8.0,2.0,True,
+data_movement,17203,False,,latency_ms,1.187119960784912,1.1352480053901672,0.043695630692998914,ineffective,False,2048.0,,16.0,,,,,,,,,,copy,16.0,7.0,True,
+data_movement,17204,True,moderate,latency_ms,2.288096070289612,2.112944006919861,0.07654926104024182,effective,True,2048.0,,256.0,,,,,,,,,,transfer,2.0,1.0,True,Host<->device copy inside blocks.1
+data_movement,17205,True,moderate,latency_ms,0.15824000537395477,0.1306079998612404,0.17462085802774135,effective,True,512.0,,16.0,,,,,,,,,,transfer,2.0,5.0,True,Host<->device copy inside blocks.5
+data_movement,17206,False,,latency_ms,1.163375973701477,1.1310879588127136,0.027753723317865728,ineffective,False,2048.0,,16.0,,,,,,,,,,copy,2.0,7.0,True,
+data_movement,17207,False,,latency_ms,1.1861439943313599,1.1387999653816223,0.03991423400193988,ineffective,False,2048.0,,16.0,,,,,,,,,,copy,16.0,4.0,True,
+data_movement,17208,False,,latency_ms,0.49929599463939667,0.4705760031938553,0.05752097303781425,effective,True,512.0,,256.0,,,,,,,,,,copy,8.0,8.0,True,
+data_movement,17209,True,strong,latency_ms,2.8268479108810425,2.089664101600647,0.260779437918412,effective,True,2048.0,,256.0,,,,,,,,,,transfer,8.0,7.0,True,transfer-bound bottleneck in blocks.7
+data_movement,17210,True,moderate,latency_ms,2.293376088142395,2.0950080156326294,0.08649609348218207,effective,True,2048.0,,256.0,,,,,,,,,,transfer,2.0,6.0,True,Host<->device copy inside blocks.6
+data_movement,17211,True,moderate,latency_ms,1.2156160473823547,1.1305280327796936,0.06999579742788466,effective,True,2048.0,,16.0,,,,,,,,,,transfer,8.0,1.0,True,Host<->device copy inside blocks.1
+data_movement,17212,False,,latency_ms,1.1356319785118103,1.131663978099823,0.003494090063567225,ineffective,False,2048.0,,16.0,,,,,,,,,,copy,1.0,7.0,True,
+data_movement,17213,False,,latency_ms,0.47231999039649963,0.4636959880590439,0.018258812908206863,ineffective,False,512.0,,256.0,,,,,,,,,,copy,2.0,1.0,True,
+data_movement,17214,True,moderate,latency_ms,2.2920479774475098,2.1171040534973145,0.0763264668416836,effective,True,2048.0,,256.0,,,,,,,,,,transfer,2.0,4.0,True,Host<->device copy inside blocks.4
+data_movement,17215,True,moderate,latency_ms,1.1936320066452026,1.136352002620697,0.04798799270262165,ineffective,False,2048.0,,16.0,,,,,,,,,,transfer,4.0,8.0,True,Host<->device copy inside blocks.8
+data_movement,17216,False,,latency_ms,1.1529279947280884,1.126624047756195,0.022814908729921982,ineffective,False,2048.0,,16.0,,,,,,,,,,copy,2.0,7.0,True,
+data_movement,17217,True,strong,latency_ms,0.5177439749240875,0.47887998819351196,0.07506410236116,effective,True,512.0,,256.0,,,,,,,,,,transfer,2.0,6.0,True,transfer-bound bottleneck in blocks.6
+data_movement,17218,True,moderate,latency_ms,1.2113119959831238,1.1366719603538513,0.06161916655394236,effective,True,2048.0,,16.0,,,,,,,,,,transfer,8.0,4.0,True,Host<->device copy inside blocks.4
+data_movement,17219,True,strong,latency_ms,0.6294240057468414,0.46190398931503296,0.266148120984102,effective,True,512.0,,256.0,,,,,,,,,,transfer,8.0,8.0,True,transfer-bound bottleneck in blocks.8
+data_movement,17220,False,,latency_ms,1.1565600037574768,1.1302559971809387,0.02274331335259789,ineffective,False,2048.0,,16.0,,,,,,,,,,copy,2.0,7.0,True,
+data_movement,17221,True,moderate,latency_ms,1.1924799680709839,1.1287680268287659,0.05342810189531459,effective,True,2048.0,,16.0,,,,,,,,,,transfer,4.0,6.0,True,Host<->device copy inside blocks.6
+data_movement,17222,False,,latency_ms,1.1647040247917175,1.1290720105171204,0.03059319236144066,ineffective,False,2048.0,,16.0,,,,,,,,,,copy,8.0,5.0,True,
+data_movement,17223,True,strong,latency_ms,3.0785120725631714,2.0986878871917725,0.31827849372557326,effective,True,2048.0,,256.0,,,,,,,,,,copy,16.0,2.0,True,copy-bound bottleneck in blocks.2
+data_movement,17224,True,moderate,latency_ms,0.499424010515213,0.47619201242923737,0.046517583449800864,ineffective,False,512.0,,256.0,,,,,,,,,,transfer,1.0,1.0,True,Host<->device copy inside blocks.1
+data_movement,17225,True,moderate,latency_ms,1.1890079975128174,1.1239840388298035,0.05468757049492677,effective,True,2048.0,,16.0,,,,,,,,,,transfer,2.0,7.0,True,Host<->device copy inside blocks.7
+data_movement,17226,False,,latency_ms,1.2168800234794617,1.1326399445533752,0.0692262813923235,effective,True,2048.0,,16.0,,,,,,,,,,copy,32.0,4.0,True,
+data_movement,17227,True,strong,latency_ms,0.5728319883346558,0.4773919880390167,0.16661080777472534,effective,True,512.0,,256.0,,,,,,,,,,copy,16.0,1.0,True,copy-bound bottleneck in blocks.1
+data_movement,17228,True,moderate,latency_ms,1.2219039797782898,1.137999951839447,0.06866662956124168,effective,True,2048.0,,16.0,,,,,,,,,,transfer,8.0,6.0,True,Host<->device copy inside blocks.6
+data_movement,17229,True,strong,latency_ms,3.0556960105895996,2.086367964744568,0.31722005149916693,effective,True,2048.0,,256.0,,,,,,,,,,copy,16.0,4.0,True,copy-bound bottleneck in blocks.4
+data_movement,17230,False,,latency_ms,1.212224006652832,1.1210399866104126,0.07522043742904817,effective,True,2048.0,,16.0,,,,,,,,,,copy,32.0,3.0,True,
+data_movement,17231,True,moderate,latency_ms,0.15487999469041824,0.12214399874210358,0.21136361744942583,effective,True,512.0,,16.0,,,,,,,,,,transfer,1.0,5.0,True,Host<->device copy inside blocks.5
+data_movement,17232,True,strong,latency_ms,2.834704041481018,2.1025280952453613,0.25829008443968793,effective,True,2048.0,,256.0,,,,,,,,,,transfer,8.0,8.0,True,transfer-bound bottleneck in blocks.8
+data_movement,17233,True,strong,latency_ms,2.470431923866272,2.1060479879379272,0.14749806801317442,effective,True,2048.0,,256.0,,,,,,,,,,transfer,4.0,8.0,True,transfer-bound bottleneck in blocks.8
+data_movement,17234,True,moderate,latency_ms,1.1990240216255188,1.1307520270347595,0.05693963870565564,effective,True,2048.0,,16.0,,,,,,,,,,transfer,4.0,2.0,True,Host<->device copy inside blocks.2
+data_movement,17235,True,moderate,latency_ms,0.15729600191116333,0.1228640004992485,0.21889940617410683,effective,True,512.0,,16.0,,,,,,,,,,transfer,2.0,6.0,True,Host<->device copy inside blocks.6
+data_movement,17236,True,moderate,latency_ms,0.4963519871234894,0.4542880058288574,0.08474627358380393,effective,True,512.0,,256.0,,,,,,,,,,transfer,1.0,8.0,True,Host<->device copy inside blocks.8
+data_movement,17237,False,,latency_ms,0.4713440090417862,0.47414399683475494,-0.00594043360954339,ineffective,False,512.0,,256.0,,,,,,,,,,copy,1.0,3.0,True,
+data_movement,17238,False,,latency_ms,0.14470399916172028,0.13087999820709229,0.09553295717265128,effective,True,512.0,,16.0,,,,,,,,,,copy,2.0,3.0,True,
+data_movement,17239,False,,latency_ms,2.16212797164917,2.0902079343795776,0.033263543237329773,ineffective,False,2048.0,,256.0,,,,,,,,,,copy,2.0,3.0,True,

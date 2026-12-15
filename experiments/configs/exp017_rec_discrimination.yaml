@@ -1,0 +1,45 @@
+id: EXP-017
+title: Do rule-based recommendations discriminate? (v3, pre-registered)
+type: confirmatory (pre-registered in docs/preregistration_v3.md before any data existed)
+research_question: >-
+  EXP-012 showed P(effective | recommended) = 0.95, but nearly every cell was recommended and the precision, layout and
+  batch recommendations come from the analysis' own measured trials.  For the recommendations that come from rules
+  (not trials), is the intervention effective where the rule fires and not effective where it stays quiet?
+hypothesis: >-
+  H7 discrimination: pooled over the three families, balanced accuracy (sensitivity + specificity) / 2 of
+  "recommended" for "effective" has a 95% cell-bootstrap CI with lower bound > 0.5.
+  H7b precision: P(effective | recommended) pooled over the three families has Clopper-Pearson 95% lower bound >= 0.7.
+  Per-family sensitivity, specificity, precision and balanced accuracy are reported (no per-family hypothesis).
+classification: >-
+  effective = target metric improves >= 5 % (frozen v1 rule; accuracy-drop clause not applicable here because the
+  interventions are exact or target accuracy itself).  "Not effective" = ineffective or harmful.
+checkpointing:
+  cells: 40
+  seed_base: 17000
+  d: [128, 256, 512, 1024]
+  layers: [2, 4, 8]
+  batch: [1, 4, 16, 64]
+  seq: [32, 128, 512]
+  max_tokens: 8192
+  target: total training peak memory of one Adam step (parameters + gradients + optimiser state + activations)
+clipping:
+  cells: 40
+  seed_base: 17100
+  lr: [0.02, 0.05, 0.1, 0.2, 0.4, 0.8, 1.6]
+  hidden: [[512, 256], [1024, 1024, 1024, 1024]]
+  steps: 300
+  max_norm: 1.0
+  target: MNIST test accuracy after the step budget (SGD momentum 0.9, batch 128)
+data_movement:
+  cells: 40
+  seed_base: 17200
+  blocks: 10
+  d: [512, 2048]
+  batch: [16, 256]
+  severity: {copy: [1, 2, 4, 8, 16, 32], transfer: [1, 2, 4, 8]}
+  target: forward latency after replacing the injected block by its Linear (outputs identical)
+statistics: >-
+  Clopper-Pearson 95% for proportions; cell-level bootstrap (2000 resamples, seed 0) for balanced accuracy; cells with
+  no verdict (n/a) are excluded and counted.
+stop_conditions: another GPU compute process appears (run kept as contended, excluded)
+seed: 0

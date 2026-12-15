@@ -1,0 +1,23 @@
+id: EXP-003
+title: Controlled bottleneck detection
+type: confirmatory
+research_question: Does Multi-Metric Bottleneck Detection locate and type injected bottlenecks better than single-metric rankings?
+hypothesis: H1 MMBD top-1 and flagged-set F1 exceed FLOPs-only, params-only and inclusive-time rankings. H2 MMBD type accuracy > 0.7 on injected bottlenecks.
+comparison: [mmbd, exclusive_time_single_iter, exclusive_time_mean_no_ci, inclusive_time, flops_only, params_only, memory_traffic_only]
+independent_variables: {injection_type: [compute, copy, loop, memory, transfer], n_injected: [0, 1, 2], depth: [8, 12], width: [512, 1024, 2048], batch: [64, 256]}
+dependent_variables: [top1, topk_recall, precision, recall, f1, spearman_rank_vs_ablation, type_accuracy, analysis_seconds]
+controlled_variables: {device: cuda, warmup: 10, iterations: 60, tau: 0.10, k: 3}
+ground_truth: Every block has the same input/output shape; each block is ablated (replaced by identity) and the end-to-end median latency over 3x60 runs is re-measured. A block is a true bottleneck when its removal saves >= 10 % of baseline latency. Injected positions/types are recorded before measurement.
+metrics: [top-1 accuracy, top-k recall, precision, recall, F1 over flagged sets, Spearman rho between ranking scores and measured ablation savings, type accuracy, analysis overhead]
+success_criteria: H1 supported if MMBD F1 is >= baseline F1 with non-overlapping bootstrap CI on confirmatory scenarios
+stop_conditions: GPU contention detected for >30 min
+data_split: >-
+  dev split (exploratory, results/exploratory): seeds 0-19, L in {12,16}, D in {512,1024,2048}, B in {64,256},
+  Linear+ReLU normal blocks, development severities. Developer dry-runs also used seeds 1000-1003.
+  validation split (final, results/raw): seeds 5000-5059, L in {10,14,20}, D in {768,1536,3072}, B in {32,128,512},
+  Linear+LayerNorm+GELU normal blocks, unseen severities. All thresholds (tau=0.10, explained 0.3/0.7, host 0.7,
+  copy 0.5) frozen before the validation split was generated. Only validation results enter final tables.
+scenarios: {dev: 20, validation: 60}
+seed_base: {dev: 0, validation: 5000}
+statistics: scenario-level bootstrap 95% CI (scenario = independent unit), McNemar test for paired top-1 accuracy
+seed: 0

@@ -1,0 +1,23 @@
+id: EXP-004
+title: Controlled dead / constant / redundant unit detection
+type: confirmatory
+research_question: How accurately does the statistical utilisation analysis identify injected inactive and redundant units, compared with single-batch and fixed-frequency rules?
+hypothesis: The statistical rule has lower false-positive rate than the single-batch rule at equal or higher recall, and is stable across seeds (Jaccard > 0.9) when >= 4096 samples are analysed.
+comparison: [statistical_rule (TorchClinic), single_batch_zero, fixed_frequency_1pct]
+independent_variables: {dead_rate: [0.0, 0.05, 0.1, 0.2, 0.3, 0.5], activation: [relu, gelu, tanh], analysis_samples: [256, 1024, 4096, 16384], batch_size: [16, 64, 256], input_shift: [none, fashion_mnist, noise, subset_classes]}
+dependent_variables: [precision, recall, f1, false_positive_rate, false_negative_rate, jaccard_across_seeds]
+controlled_variables: {model: MLP 784-256-256-10 trained 2 epochs on MNIST, injection layer: first hidden layer, also near-dead decoys (rarely active, not dead)}
+ground_truth: Injected units (weights zeroed, bias -1 for ReLU; weights zeroed for GELU/Tanh -> constant) are positives; near-dead decoys (bias shifted so activity rate is ~0.2-2 %) are negatives. Naturally dead units in the trained model are identified on the full training set before injection and reported separately (excluded from scoring); this includes ReLU units whose training-set activity rate is already below dead_rate_bound (1e-3), because flagging them is a correct claim (protocol change 2026-12-08 - a ground-truth definition fix, not a detector change; noticed in a CPU quick code-path check on the validation split, before any final run - the detector rule and its thresholds were not changed).
+metrics: [precision, recall, F1, FPR, FNR, run-to-run Jaccard]
+success_criteria: hypothesis holds on all activation families for >= 4096 samples
+stop_conditions: none
+data_split: training on MNIST train; analysis on MNIST test (10k) unless input_shift set
+seeds: [0, 1, 2, 3, 4]
+statistics: mean and 95% CI over seeds
+seed: 0
+splits: >-
+  dev (exploratory, results/exploratory): MNIST MLP 784-256-256, first hidden layer, seeds 0-4, decoys active in
+  0.5-2 % of samples. validation (final, results/raw): FashionMNIST MLP 784-512-512 second hidden layer and
+  CIFAR-10 SmallCNN conv channels (BatchNorm gamma=0, beta=-1), seeds 100-104, decoys active in 0.3-1 %,
+  additional class-sorted input order condition (tests the effective-sample-size correction).
+  Criteria (rule of three with Kish design effect, constant rel. std 1e-3, Fisher-z redundancy) frozen beforehand.

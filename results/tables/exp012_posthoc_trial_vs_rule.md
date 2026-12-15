@@ -1,0 +1,4 @@
+| source       |   effective |   recommended_cells |   rate |   cp_lo |   cp_hi | interventions                                                                   |
+|:-------------|------------:|--------------------:|-------:|--------:|--------:|:--------------------------------------------------------------------------------|
+| rule-based   |          62 |                  71 | 0.8732 |  0.773  |  0.9404 | activation_checkpointing, gradient_clipping, prune_cea, remove_copies_transfers |
+| trial-backed |         148 |                 150 | 0.9867 |  0.9527 |  0.9984 | amp_bf16, amp_fp16, batch_x4, channels_last                                     |

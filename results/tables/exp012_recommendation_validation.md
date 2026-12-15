@@ -1,0 +1,21 @@
+| model            | intervention                   | metric           |   recommended_rate |      gain |   gain_ci |   acc_drop_pp |   effective |   ineffective |   harmful |   n |
+|:-----------------|:-------------------------------|:-----------------|-------------------:|----------:|----------:|--------------:|------------:|--------------:|----------:|----:|
+| cnn              | amp_bf16                       | latency_ms       |               1    |  0.5254   | 0.007268  |       -0.018  |          20 |             0 |         0 |  20 |
+| cnn              | amp_fp16                       | latency_ms       |               1    |  0.4736   | 0.009925  |       -0.004  |          20 |             0 |         0 |  20 |
+| cnn              | batch_x4                       | throughput       |               0    | -0.03626  | 0.01627   |      nan      |           0 |            12 |         8 |  20 |
+| cnn              | channels_last                  | latency_ms       |               0.9  |  0.1235   | 0.01195   |        0      |          20 |             0 |         0 |  20 |
+| copy_transfer    | remove_copies_transfers        | latency_ms       |               1    |  0.506    | 0.003275  |      nan      |          20 |             0 |         0 |  20 |
+| mlp              | amp_bf16                       | latency_ms       |               1    |  0.4515   | 0.01208   |        0.001  |          20 |             0 |         0 |  20 |
+| mlp              | amp_fp16                       | latency_ms       |               1    |  0.467    | 0.01107   |       -0.0005 |          20 |             0 |         0 |  20 |
+| mlp              | batch_x4                       | throughput       |               1    |  0.5695   | 0.01596   |      nan      |          20 |             0 |         0 |  20 |
+| mlp              | prune_cea                      | latency_ms       |               0.05 | -0.08118  | 0.02415   |        0.0015 |           0 |             7 |        13 |  20 |
+| mlp              | prune_cea_without_bias_folding | latency_ms       |               0    | -0.08383  | 0.02532   |        0.0025 |           0 |             6 |        14 |  20 |
+| mlp              | prune_lowest_activity_baseline | latency_ms       |               0    | -0.08871  | 0.02739   |        0      |           0 |             6 |        14 |  20 |
+| mlp              | prune_random_control           | latency_ms       |               0    | -0.08147  | 0.02627   |        0.0355 |           0 |             5 |        15 |  20 |
+| mlp_unstable     | gradient_clipping              | accuracy         |               1    |  0.1729   | 0.1159    |      nan      |          12 |             8 |         0 |  20 |
+| resnet50         | amp_bf16                       | latency_ms       |               1    |  0.5418   | 0.0169    |       -0.027  |          10 |             0 |         0 |  10 |
+| resnet50         | amp_fp16                       | latency_ms       |               1    |  0.3517   | 0.01277   |        0.003  |          10 |             0 |         0 |  10 |
+| resnet50         | batch_x4                       | throughput       |               0.2  |  0.003674 | 0.01545   |      nan      |           0 |            10 |         0 |  10 |
+| resnet50         | channels_last                  | latency_ms       |               1    |  0.4416   | 0.018     |       -0.003  |          10 |             0 |         0 |  10 |
+| transformer      | activation_checkpointing       | train_peak_bytes |               1    |  0.7666   | 0.0001205 |      nan      |          20 |             0 |         0 |  20 |
+| transformer_base | activation_checkpointing       | train_peak_bytes |               1    |  0.8983   | 0.0001193 |      nan      |          10 |             0 |         0 |  10 |

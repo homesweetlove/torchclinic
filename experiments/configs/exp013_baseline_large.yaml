@@ -1,0 +1,20 @@
+id: EXP-013
+title: Baseline analysis on larger models (v2 scaling)
+type: confirmatory-descriptive
+research_question: Do the EXP-001 properties (analysis completes, deterministic FLOPs, latency CV < 10 %) hold for 25-90 M parameter models?
+hypothesis: Analysis completes for every model and seed with zero stage errors; FLOP counts identical across seeds; latency CV across seeds < 10 %.
+models:
+  - {name: resnet50, hw: 224, batch: 32}
+  - {name: vit_b_16, hw: 224, batch: 32}
+  - {name: transformer_base, seq: 256, batch: 16}
+  - {name: unet, label: unet_w64, w: 64, hw: 128, batch: 8}
+quick_models:
+  - {name: resnet50, hw: 64, batch: 2}
+  - {name: vit_b_16, hw: 64, batch: 2}
+  - {name: transformer_base, seq: 32, batch: 2}
+batch_sizes: [4, 8, 16, 32, 64]
+extra_batches: 8
+controlled_variables: {device: cuda, batch_size: 32, warmup: 10, iterations: 60, dtype: float32, train_steps_for_gradients: 30}
+seeds: [0, 1, 2]
+statistics: mean, std, 95% t-interval over seeds; CV of P50 latency over seeds
+seed: 0

@@ -1,0 +1,11 @@
+id: EXP-009
+title: Validation of recommendations on cloned models
+type: confirmatory
+research_question: Do TorchClinic's recommendations, applied to copies of the models, deliver the predicted effect without unacceptable side effects?
+interventions: [mixed_precision_bf16, mixed_precision_fp16, channels_last, batch_x4, prune_removable_units (CEA), prune_random (control), prune_lowest_activity (sparsity-only), gradient_clipping, activation_checkpointing, remove_copies, remove_transfers]
+dependent_variables: [accuracy, latency_p50, throughput, peak_memory, model_size, training_stability]
+controlled_variables: {original model never modified; trained models: MLP-MNIST, SmallCNN-CIFAR10, ResNet18-CIFAR10 (short training)}
+classification: effective = target metric improves >= 5 % and accuracy drop <= 0.5 pp; harmful = accuracy drop > 0.5 pp or target metric worse; otherwise ineffective
+seeds: [0, 1, 2]
+statistics: mean and 95% CI over seeds
+seed: 0

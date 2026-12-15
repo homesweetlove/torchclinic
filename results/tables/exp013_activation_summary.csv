@@ -1,0 +1,5 @@
+model,act_mean_sparsity,removable_units
+resnet50,0.11949891239465277,3124.6666666666665
+transformer_base,8.750765332389682e-10,0.0
+unet_w64,0.24114525927133182,97.0
+vit_b_16,0.02,10.0

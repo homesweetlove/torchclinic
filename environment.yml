@@ -1,0 +1,9 @@
+# Conda alternative to the venv described in REPRODUCIBILITY.md.
+name: torchclinic
+channels: [conda-forge]
+dependencies:
+  - python=3.12
+  - pip
+  - pip:
+      - torch>=2.2
+      - -e .[experiments,monitor,dev]

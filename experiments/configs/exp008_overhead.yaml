@@ -1,0 +1,10 @@
+id: EXP-008
+title: Profiling overhead
+type: confirmatory-descriptive
+research_question: What is the runtime and memory cost of each TorchClinic component and how much does per-layer synchronisation distort timing?
+independent_variables: {model: [mlp, resnet18, mobilenet_v3_small, transformer, lstm], instrumentation: [none, layer_timer, layer_timer_sync_each_layer, census, activation_hooks, training_monitor_every1, training_monitor_every10, torch_profiler]}
+dependent_variables: [forward_ms, train_step_ms, throughput, peak_memory, process_cpu_pct, gpu_util_pct, full_analysis_seconds, report_bytes]
+controlled_variables: {device: cuda, batch: 32, warmup: 10, iterations: 100}
+seeds: [0, 1, 2, 3, 4]
+statistics: median over iterations per seed, mean and 95% CI over seeds, relative overhead
+seed: 0

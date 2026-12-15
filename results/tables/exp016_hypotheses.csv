@@ -1,0 +1,5 @@
+quantity,k,n,rate,cp_lo,cp_hi,supported
+"H4 recall (s>=0.10, excl. host_sync)",55,61,0.9016393442622951,0.7981038081456299,0.9630400051221482,True
+"H4b flag rate (s<0.03, excl. host_sync)",0,197,0.0,0.0,0.018551047617369316,True
+"H5 type accuracy (detected true, expected type defined)",52,52,1.0,0.9315177912966804,1.0,True
+recall incl. host_sync (reported),55,61,0.9016393442622951,0.7981038081456299,0.9630400051221482,

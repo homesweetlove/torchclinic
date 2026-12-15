@@ -1,0 +1,15 @@
+id: EXP-001
+title: Baseline analysis of seven reference architectures
+type: confirmatory-descriptive
+research_question: What do TorchClinic's structure / latency / memory / activation / gradient analyses report for common architectures, and which ops are unsupported?
+hypothesis: Analysis completes for all seven models on CUDA; FLOP counts are identical across seeds; latency CV across seeds < 10 %.
+independent_variables: {model: [mlp, cnn, resnet18, mobilenet_v3_small, lstm, transformer, unet]}
+dependent_variables: [params, flops, macs, latency_p50_p95_p99, throughput, peak_memory, layer_times, activation_stats, gradient_stats, unsupported_ops]
+controlled_variables: {device: cuda, batch_size: 32, warmup: 10, iterations: 100, dtype: float32, train_steps_for_gradients: 50}
+metrics: [descriptive statistics with 95% CI over seeds]
+success_criteria: every model analysed for every seed with zero stage errors
+stop_conditions: OOM or repeated stage failure for a model (recorded, continue with next model)
+data_split: synthetic random inputs (Gaussian / random tokens); gradient statistics from 50 SGD steps on synthetic targets
+seeds: [0, 1, 2, 3, 4]
+statistics: mean, median, std, P50/P95/P99, 95% t-interval over seeds (seeds are the independent unit; iterations within a seed are not treated as independent samples)
+seed: 0

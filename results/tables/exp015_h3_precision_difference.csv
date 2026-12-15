@@ -1,0 +1,2 @@
+comparison,diff,ci_lo,ci_hi,h3_supported
+precision(mmbd) - precision(time_mean_no_ci),0.02941511092723792,0.011131327425622723,0.04926314690098772,True

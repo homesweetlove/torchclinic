@@ -1,0 +1,4 @@
+| comparison                                  |   seeds |   cea_acc_drop_pp_mean |   control_acc_drop_pp_mean |   cea_kept_accuracy |   control_kept_accuracy |   wilcoxon_p |   p_holm |
+|:--------------------------------------------|--------:|-----------------------:|---------------------------:|--------------------:|------------------------:|-------------:|---------:|
+| prune_cea vs prune_random_control           |      20 |                 0.0015 |                     0.0355 |                  20 |                      20 |      0.02352 |  0.04703 |
+| prune_cea vs prune_lowest_activity_baseline |      20 |                 0.0015 |                     0      |                  20 |                      20 |      0.9435  |  0.9435  |

@@ -1,0 +1,9 @@
+device,model,seeds,flops_unique,params_unique,latency_cv_across_seeds
+cpu,cnn,5,1,1,0.03885433659411916
+cpu,mlp,5,1,1,0.03788885501952171
+cpu,resnet18,5,1,1,0.07931398666584039
+cpu,transformer,5,1,1,0.020452318285210908
+cuda,cnn,5,1,1,0.01323806192703724
+cuda,mlp,5,1,1,0.0041320964051805575
+cuda,resnet18,5,1,1,0.13761328037598394
+cuda,transformer,5,1,1,0.15632735519364468
