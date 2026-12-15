@@ -101,20 +101,31 @@ class TrainingMonitor:
     def observe(self, loss: torch.Tensor | float | None = None, have_prev: bool = False) -> list[StabilityEvent]:
         step = self.step_idx
         new_events: list[StabilityEvent] = []
+        lv: float | None = None
         if loss is not None:
             lv = float(loss.detach().float().item() if isinstance(loss, torch.Tensor) else loss)
             self.losses.append(lv)
             if not math.isfinite(lv):
                 new_events.append(StabilityEvent(step, "nonfinite", "(loss)", "both", lv, "loss is NaN/Inf"))
         norms: dict[str, float] = {}
-        rec: dict[str, Any] = {"step": step, "loss": self.losses[-1] if self.losses else None, "layers": {}}
+        # the loss of *this* step (None when it was not passed), never a previous step's value
+        rec: dict[str, Any] = {"step": step, "loss": lv, "layers": {}}
         names = list(self.params)
+        if not names:  # nothing trainable: only the loss can be monitored
+            self.records.append(rec)
+            new_events += self._adaptive(step, norms, rec)
+            for e in new_events:
+                self.first_detection.setdefault((e.kind, e.detector), step)
+            self.events += new_events
+            self.step_idx += 1
+            return new_events
         ps = [self.params[n].detach() for n in names]
         with torch.no_grad():
             # batched statistics: one device->host transfer per step (no per-parameter syncs)
             stats = [torch.stack(torch._foreach_norm([p.float() for p in ps]))]
-            gi = [i for i, p in enumerate(ps) if self.params[names[i]].grad is not None]
-            gs = [self.params[names[i]].grad.detach().float() for i in gi]
+            grads = [self.params[n].grad for n in names]
+            gi = [i for i, g in enumerate(grads) if g is not None]
+            gs = [g.detach().float() for g in grads if g is not None]
             if gs:
                 clean = [g.nan_to_num(0, 0, 0) for g in gs]
                 stats.append(torch.stack(torch._foreach_norm(clean)))
@@ -141,8 +152,9 @@ class TrainingMonitor:
                     norms[n] = gn
                     if nonfinite:
                         new_events.append(StabilityEvent(step, "nonfinite", n, "both", nonfinite, "non-finite gradient values"))
-                    if self.track_histograms and step % 10 == 0:
-                        gf = self.params[n].grad.detach().float()
+                    g_i = grads[i]
+                    if self.track_histograms and step % 10 == 0 and g_i is not None:
+                        gf = g_i.detach().float()
                         if gf.numel() > 0:
                             v = torch.log10(gf.abs().flatten()[:65536].clamp(min=1e-30)).cpu().numpy()
                             self.grad_hists[n].append(np.histogram(v, bins=30, range=(-30, 5))[0])
@@ -193,6 +205,7 @@ class TrainingMonitor:
         out: list[StabilityEvent] = []
         logs = {n: math.log10(max(v, 1e-30)) for n, v in norms.items() if math.isfinite(v)}
         if not logs:
+            out += self._plateau(step, [])
             return out
         net_med = float(np.median(list(logs.values())))
         explode_layers = 0
@@ -248,7 +261,8 @@ class TrainingMonitor:
             up_med = float(np.median(ups))
             self.state["__ups__"].hist.append(math.log10(max(up_med, 1e-30)))
             hist = np.fromiter(self.state["__ups__"].hist, float)
-            if len(hist) >= self.warmup_steps and up_med > 0.05 and math.log10(up_med) > np.median(hist[:-1]) + 1.0:
+            # >= 2 so that the history before this step is never empty
+            if len(hist) >= max(self.warmup_steps, 2) and up_med > 0.05 and math.log10(up_med) > np.median(hist[:-1]) + 1.0:
                 out.append(
                     StabilityEvent(
                         step,
@@ -259,6 +273,11 @@ class TrainingMonitor:
                         "median update ratio jumped >10x above its history and exceeds 5%",
                     )
                 )
+        out += self._plateau(step, ups)
+        return out
+
+    def _plateau(self, step: int, ups: list[float]) -> list[StabilityEvent]:
+        out: list[StabilityEvent] = []
         if len(self.losses) >= self.plateau_window and step % 10 == 0:
             w = np.array(self.losses[-self.plateau_window :])
             if np.all(np.isfinite(w)):

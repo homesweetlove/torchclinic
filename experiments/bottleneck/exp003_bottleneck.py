@@ -53,6 +53,24 @@ class NormalLN(nn.Module):
         return self.act(self.norm(self.lin(x)))
 
 
+class NormalRMS(nn.Module):
+    """Confirmatory-split normal block (EXP-011, v2): differs from both earlier splits."""
+
+    kind = "normal"
+
+    def __init__(self, d: int, sev: int = 0) -> None:
+        super().__init__()
+        self.lin = nn.Linear(d, d)
+        self.norm = nn.RMSNorm(d)
+        self.act = nn.SiLU()
+
+    def forward(self, x: torch.Tensor) -> torch.Tensor:
+        return self.act(self.norm(self.lin(x)))
+
+
+NORMALS = {"linear_relu": Normal, "linear_layernorm_gelu": NormalLN, "linear_rmsnorm_silu": NormalRMS}
+
+
 class Compute(nn.Module):
     kind = "compute"
 
@@ -175,13 +193,13 @@ SPLITS = {
 }
 
 
-def make_scenario(seed: int, split: str = "dev") -> dict[str, Any]:
-    sp = SPLITS[split]
+def make_scenario(seed: int, split: str = "dev", splits: dict[str, Any] | None = None) -> dict[str, Any]:
+    sp = (splits or SPLITS)[split]
     rng = np.random.default_rng(seed)
     L = int(rng.choice(sp["L"]))
     D = int(rng.choice(sp["D"]))
     B = int(rng.choice(sp["B"]))
-    n_inj = int(rng.choice([0, 1, 1, 2, 2]))
+    n_inj = int(rng.choice(sp.get("n_injected", [0, 1, 1, 2, 2])))
     kinds = list(KINDS) if DEV.type == "cuda" else [k for k in KINDS if k != "transfer"]
     pos = sorted(rng.choice(L, size=n_inj, replace=False).tolist())
     inj = []
@@ -201,22 +219,40 @@ def build_net(sc: dict[str, Any]) -> Net:
             cls, _ = KINDS[inj[i]["kind"]]
             blocks.append(cls(sc["D"], inj[i]["severity"]))
         else:
-            blocks.append(NormalLN(sc["D"]) if sc.get("normal") == "linear_layernorm_gelu" else Normal(sc["D"]))
+            blocks.append(NORMALS[sc.get("normal", "linear_relu")](sc["D"]))
     return Net(blocks).to(DEV).eval()
 
 
-def ablation_truth(net: Net, x: torch.Tensor, iters: int, reps: int = 3) -> dict[str, Any]:
+def ablation_truth(net: Net, x: torch.Tensor, iters: int, reps: int = 3, blocks: list[int] | None = None) -> dict[str, Any]:
+    """Relative latency saving of replacing each block by identity.  ``blocks``
+    restricts the ablation to those positions (the others are reported as NaN)."""
+
     def lat(m: nn.Module) -> float:
         return float(np.median([measure_latency(m, x, DEV, 5, iters)["p50"] for _ in range(reps)]))
 
     base = lat(net)
     savings = []
     for i in range(len(net.blocks)):
+        if blocks is not None and i not in blocks:
+            savings.append(float("nan"))
+            continue
         abl = copy.deepcopy(net)
         abl.blocks[i] = nn.Identity()
         savings.append((base - lat(abl)) / base)
         del abl
-    return {"base_ms": base, "savings": savings}
+    return {"base_ms": base, "savings": savings, "ablated": sorted(blocks) if blocks is not None else None}
+
+
+def ablation_positions(sc: dict[str, Any], n_normal: int) -> list[int] | None:
+    """Injected blocks plus ``n_normal`` reference normal blocks (chosen from the seed); None = all blocks.
+    Normal blocks of one network are identical, so a few of them estimate the median saving."""
+    if n_normal <= 0:
+        return None
+    inj = [i["pos"] for i in sc["injections"]]
+    normals = [i for i in range(sc["L"]) if i not in inj]
+    rng = np.random.default_rng(sc["seed"] + 1)
+    ref = rng.choice(normals, size=min(n_normal, len(normals)), replace=False).tolist()
+    return sorted(set(inj) | {int(r) for r in ref})
 
 
 def block_of(name: str) -> int | None:
@@ -278,7 +314,9 @@ def run_scenario(sc: dict[str, Any], cfg: dict[str, Any], peaks: dict[str, float
                 )["type"],
             }
         )
-    truth = ablation_truth(net, x, iters)
+    truth = ablation_truth(
+        net, x, iters, reps=cfg.get("ablation_reps", 3), blocks=ablation_positions(sc, int(cfg.get("ablation_normal_blocks", 0)))
+    )
     out = {
         "scenario": sc,
         "block_shares": bsh.tolist(),
@@ -301,27 +339,41 @@ def main() -> None:
     import argparse
 
     ap = argparse.ArgumentParser()
-    ap.add_argument("--split", choices=["dev", "validation"], default="validation")
+    ap.add_argument("--split", choices=["dev", "validation", "confirm", "typing"], default="validation")
+    ap.add_argument("--config", default="exp003_bottleneck.yaml")
     args = ap.parse_args()
-    cfg = load_config("exp003_bottleneck.yaml")
+    cfg = load_config(args.config)
+    splits = {**SPLITS, **cfg.get("splits_override", {})}
+    if args.split not in cfg["scenarios"] or args.split not in splits:
+        raise SystemExit(f"split {args.split!r} is not defined in {args.config}")
     n = cfg["scenarios"][args.split]
+    base = cfg["seed_base"][args.split]
     if quick_mode():
-        n = 3
-    seeds = [(args.split, cfg["seed_base"][args.split] + s) for s in range(n)]
+        # code-path checks use seeds outside every split so they never touch final scenarios
+        n, base = 3, 900000 + base
+        cfg = {**cfg, "ablation_reps": 1, "controlled_variables": {**cfg["controlled_variables"], "warmup": 2, "iterations": 8}}
+    seeds = [(args.split, base + s) for s in range(n)]
     cfg = {**cfg, "split_run": args.split}
-    with Run("EXP-003", cfg, tag=args.split, gpu=DEV.type == "cuda") as run:
+    rel = cfg.get("relative_truth_factor")
+    with Run(cfg.get("id", "EXP-003"), cfg, tag=args.split, gpu=DEV.type == "cuda") as run:
         peaks = device_peaks(str(DEV))
         run.write_json("device_peaks.json", peaks)
         live = Live(run, total=len(seeds))
         rows = []
         for split, s in seeds:
-            sc = make_scenario(s, split)
+            sc = make_scenario(s, split, splits)
             r = run_scenario(sc, cfg, peaks)
             r["split"] = split
             (run.dir / "scenarios").mkdir(exist_ok=True)
             (run.dir / "scenarios" / f"scenario_{s:05d}.json").write_text(json.dumps(r))
-            sav = np.array(r["truth"]["savings"])
-            truth = set(np.where(sav >= 0.10)[0].tolist())
+            sav = np.array(r["truth"]["savings"], dtype=float)
+            ok = np.isfinite(sav)
+            truth = set(np.where(ok & (sav >= 0.10))[0].tolist())
+            inj_pos = {i["pos"] for i in sc["injections"]}
+            # partial ablation: the reference median comes from the ablated normal blocks only
+            ref = sav[[i for i in range(len(sav)) if ok[i] and i not in inj_pos]] if r["truth"].get("ablated") else sav
+            med = float(np.median(ref)) if len(ref) else 0.0
+            truth_rel = set(np.where(ok & (sav >= 0.10) & (sav >= (rel or 0) * med))[0].tolist())
             mm = np.array(r["block_shares"]).mean(0)
             rows.append(
                 {
@@ -332,10 +384,11 @@ def main() -> None:
                     "B": sc["B"],
                     "injected": ";".join(f"{i['pos']}:{i['kind']}:{i['severity']}" for i in sc["injections"]),
                     "true_bottlenecks": ";".join(map(str, sorted(truth))),
+                    **({"true_bottlenecks_relative": ";".join(map(str, sorted(truth_rel)))} if rel else {}),
                     "base_ms": r["truth"]["base_ms"],
                     "top_block_by_time": int(mm.argmax()),
-                    "top_block_by_saving": int(sav.argmax()),
-                    "max_saving": float(sav.max()),
+                    "top_block_by_saving": int(np.nanargmax(sav)),
+                    "max_saving": float(np.nanmax(sav)),
                     "analysis_s": r["analysis_seconds"],
                 }
             )
@@ -347,7 +400,7 @@ def main() -> None:
                 D=sc["D"],
                 injected=len(sc["injections"]),
                 true_bn=len(truth),
-                top_ok=int(mm.argmax()) == int(sav.argmax()),
+                top_ok=int(mm.argmax()) == int(np.nanargmax(sav)),
                 base_ms=r["truth"]["base_ms"],
             )
         run.write_csv("metrics.csv", rows)

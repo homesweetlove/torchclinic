@@ -1,0 +1,3 @@
+source,effective,recommended_cells,rate,cp_lo,cp_hi,interventions
+rule-based,62,71,0.8732394366197183,0.7729595458050696,0.9403642377999862,"activation_checkpointing, gradient_clipping, prune_cea, remove_copies_transfers"
+trial-backed,148,150,0.9866666666666667,0.9526669805036644,0.9983811729701603,"amp_bf16, amp_fp16, batch_x4, channels_last"

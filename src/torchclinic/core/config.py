@@ -10,10 +10,13 @@ from typing import Any
 class AnalysisConfig:
     """Options controlling what :class:`~torchclinic.Doctor` measures.
 
-    ``mode="standard"`` keeps per-call overhead low (CUDA events in module hooks,
-    one synchronisation per iteration).  ``mode="detailed"`` additionally runs the
-    operator census (dispatch-level FLOPs / bytes / copies), saved-activation
-    accounting and backward-pass layer timing.
+    Both modes time layers with CUDA events in module hooks (one synchronisation
+    per iteration) and, by default, run the operator census (dispatch-level FLOPs /
+    bytes / copies and saved-activation accounting; ``census=False`` turns it off).
+    ``mode="detailed"`` additionally enables approximate backward-pass layer timing.
+    ``activation_batches`` is used by the command line interface (number of extra
+    random batches for activation statistics); the Python API takes
+    ``extra_batches`` instead.
     """
 
     mode: str = "standard"  # "standard" | "detailed"
@@ -49,8 +52,8 @@ class AnalysisConfig:
     def __post_init__(self) -> None:
         if self.mode not in ("standard", "detailed"):
             raise ValueError(f"mode must be 'standard' or 'detailed', got {self.mode!r}")
-        if self.warmup < 0 or self.iterations < 1:
-            raise ValueError("warmup must be >= 0 and iterations >= 1")
+        if self.warmup < 0 or self.iterations < 2:
+            raise ValueError("warmup must be >= 0 and iterations >= 2 (distribution statistics need two samples)")
         if not 0.0 < self.bottleneck_share < 1.0:
             raise ValueError("bottleneck_share must be in (0, 1)")
         if self.mode == "detailed":

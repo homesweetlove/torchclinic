@@ -4,6 +4,7 @@ flow, repeated blocks and rule-based inefficiency candidates."""
 from __future__ import annotations
 
 import hashlib
+import weakref
 from collections import defaultdict
 from typing import Any
 
@@ -107,18 +108,33 @@ def analyze_structure(model: nn.Module, inputs: Any) -> dict[str, Any]:
         }
 
     # one forward pass for shapes / data flow / call order --------------------------
-    producer: dict[tuple[int, tuple[int, ...]], str] = {}
+    # (data_ptr, shape) -> (module, version, weak reference to the output tensor).  The weak
+    # reference rejects a match after the output was freed and its memory reused by an
+    # unrelated tensor (the caching allocator hands the same address out again).
+    producer: dict[tuple[int, tuple[int, ...]], tuple[str, int | None, Any]] = {}
     edges: set[tuple[str, str]] = set()
+    modified: set[tuple[str, str]] = set()
     order: list[str] = []
     handles: list[Any] = []
+
+    def _version(t: torch.Tensor) -> int | None:
+        try:
+            return int(t._version)
+        except Exception:  # inference tensors have no version counter
+            return None
 
     def pre(m: nn.Module, args: Any) -> None:
         n = names[m]
         if is_leaf(m):
             for t in tensors_in(args):
-                key = (t.data_ptr(), tuple(t.shape))
-                if key in producer and producer[key] != n:
-                    edges.add((producer[key], n))
+                rec = producer.get((t.data_ptr(), tuple(t.shape)))
+                if rec is not None and rec[0] != n and rec[2]() is not None:
+                    edges.add((rec[0], n))
+                    v = _version(t)
+                    if rec[1] is None or v is None or v != rec[1]:
+                        # changed in place outside any module (e.g. x.relu_(), x += r): data flows,
+                        # but the two modules are not directly connected
+                        modified.add((rec[0], n))
 
     def post(m: nn.Module, args: Any, out: Any) -> None:
         n = names[m]
@@ -130,7 +146,7 @@ def analyze_structure(model: nn.Module, inputs: Any) -> dict[str, Any]:
         if is_leaf(m):
             order.append(n)
             for t in tensors_in(out):
-                producer[(t.data_ptr(), tuple(t.shape))] = n
+                producer[(t.data_ptr(), tuple(t.shape))] = (n, _version(t), weakref.ref(t))
 
     with hooks_removed_on_exit(handles):
         for _, m in modules:
@@ -165,8 +181,9 @@ def analyze_structure(model: nn.Module, inputs: Any) -> dict[str, Any]:
     # inefficiency candidates (heuristic rules) ---------------------------------------------
     cands: list[dict[str, Any]] = []
     mod_by_name = dict(modules)
+    # rules that assume "nothing happens between the two modules" use direct edges only
     succ: dict[str, list[str]] = defaultdict(list)
-    for a, b in edges:
+    for a, b in sorted(edges - modified):
         succ[a].append(b)
     unused = _unused_modules(modules, layers)
     for n, m in modules:
@@ -231,8 +248,10 @@ def analyze_structure(model: nn.Module, inputs: Any) -> dict[str, Any]:
         "layers": layers,
         "execution_order": order,
         "dataflow_edges": sorted(edges),
+        "dataflow_edges_modified": sorted(modified),
         "dataflow_note": "module-level edges inferred from tensor identity; functional ops that create new "
-        "tensors between modules hide the edge (partial graph)",
+        "tensors between modules hide the edge (partial graph); edges whose tensor was changed in place "
+        "between the modules are listed in dataflow_edges_modified and not used by the adjacency rules",
         "output_shape": output_shape,
         "repeated_blocks": repeated[:20],
         "inefficiency_candidates": cands,

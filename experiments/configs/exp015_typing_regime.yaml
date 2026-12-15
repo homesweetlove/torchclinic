@@ -1,0 +1,45 @@
+id: EXP-015
+title: Bottleneck typing against the roofline regime, with compute-bound blocks that are unambiguous (v3, pre-registered)
+type: confirmatory (pre-registered in docs/preregistration_v3.md before any data of this split existed)
+research_question: >-
+  EXP-011 typed only 19/60 injected "compute" blocks as compute.  At its batch sizes (48-384) those blocks had an
+  arithmetic intensity below the measured machine balance, i.e. they were memory-bound by the roofline the classifier
+  is defined by, so the design label was the wrong ground truth.  Does MMBD type every kind correctly when the design
+  label and the roofline regime agree, and does it follow the roofline regime when they do not?
+hypothesis: >-
+  H2v3 type accuracy on true injected bottlenecks whose regime is unambiguous >= 0.8 (Clopper-Pearson lower bound >= 0.7),
+  and for each of the five kinds the Clopper-Pearson lower bound > 0.5.
+  H3 MMBD flagged-set precision > precision of the same time ranking without the CI rule (paired scenario bootstrap,
+  95% CI of the difference has lower bound > 0).
+comparison: [mmbd, time_mean_no_ci, time_single_iter]
+controlled_variables: {device: cuda, warmup: 10, iterations: 50, tau: 0.10, k: 3}
+ground_truth: >-
+  Bottleneck: injected block i with ablation saving s_i >= 0.10 and s_i >= 2.0 x median saving of 3 ablated normal
+  blocks of the same network (normal blocks are identical, so they are negatives by construction).
+  Type: the design label (compute, memory, copy, overhead for loop, transfer).  For compute and memory blocks the
+  analytic arithmetic intensity AI (from the block's shapes, computed by the analysis script, not by TorchClinic) is
+  compared with the measured machine balance MB = peak_flops / peak_bandwidth: the block is "unambiguous" if the design
+  label agrees with the regime by a factor of 3 (compute: AI >= 3 MB; memory: AI <= MB / 3), otherwise "ambiguous".
+  Primary analysis: unambiguous blocks.  Secondary (reported): ambiguous blocks against the regime label
+  (AI >= MB -> compute, else memory).
+relative_truth_factor: 2.0
+ablation_reps: 3
+ablation_normal_blocks: 3
+data_split: >-
+  typing split (new, results/raw/EXP-015): seeds 15000-15149, L in {8, 12}, D in {1536, 3072}, B in {512, 2048} (2048 drawn with probability 2/3),
+  Linear+RMSNorm+SiLU normal blocks, 1-3 injected blocks per network, severities unseen in every earlier split.
+splits_override:
+  typing:
+    L: [8, 12]
+    D: [1536, 3072]
+    B: [512, 2048, 2048]
+    normal: linear_rmsnorm_silu
+    n_injected: [1, 2, 2, 3]
+    sev: {compute: [6, 12], copy: [8, 16], loop: [80, 200], memory: [8, 16], transfer: [3, 6]}
+scenarios: {typing: 150}
+seed_base: {typing: 15000}
+statistics: >-
+  Clopper-Pearson 95% for proportions; scenario-level paired bootstrap (2000 resamples, seed 0) for the precision
+  difference.
+stop_conditions: another GPU compute process appears (run kept as contended, excluded)
+seed: 0

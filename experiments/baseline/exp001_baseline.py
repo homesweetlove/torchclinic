@@ -7,27 +7,38 @@ import time
 
 import torch
 
-from experiments.common.models import MODELS, build
+from experiments.common.models import MODELS, build, model_spec
 from experiments.common.runner import Live, Run, load_config, quick_mode
 from torchclinic import AnalysisConfig, Doctor
 
 
 def main() -> None:
-    cfg = load_config("exp001_baseline.yaml")
+    import argparse
+
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--config", default="exp001_baseline.yaml")
+    args = ap.parse_args()
+    cfg = load_config(args.config)
     seeds = cfg["seeds"][:2] if quick_mode() else cfg["seeds"]
     dev = "cuda" if torch.cuda.is_available() else "cpu"
     cc = cfg["controlled_variables"]
-    with Run("EXP-001", cfg, gpu=torch.cuda.is_available()) as run:
-        live = Live(run, total=len(MODELS) * len(seeds))
+    specs = cfg.get("models", MODELS)
+    if quick_mode() and "quick_models" in cfg:
+        specs = cfg["quick_models"]
+    with Run(cfg.get("id", "EXP-001"), cfg, gpu=torch.cuda.is_available()) as run:
+        live = Live(run, total=len(specs) * len(seeds))
         rows, layer_rows, grad_rows, unsupported = [], [], [], []
-        for name in MODELS:
+        for spec in specs:
+            name, builder, bkw = model_spec(spec)
+            bs = spec.get("batch", cc["batch_size"]) if isinstance(spec, dict) else cc["batch_size"]
+            sizes = [b for b in cfg.get("batch_sizes", [8, 16, 32, 64]) if b <= 4 * bs]
             for seed in seeds:
                 torch.manual_seed(seed)
-                model, mk = build(name)
+                model, mk = build(builder, **bkw)
                 model = model.to(dev)
                 g = torch.Generator().manual_seed(seed)
-                x = mk(cc["batch_size"], g, dev)
-                extra = [mk(cc["batch_size"], g, dev) for _ in range(15)]
+                x = mk(bs, g, dev)
+                extra = [mk(bs, g, dev) for _ in range(cfg.get("extra_batches", 15))]
                 nparams = sum(p.numel() for p in model.parameters())
                 t0 = time.time()
                 try:
@@ -35,7 +46,7 @@ def main() -> None:
                         model,
                         AnalysisConfig(warmup=cc["warmup"], iterations=cc["iterations"], seed=seed, backward_timing=True),
                         name=name,
-                    ).analyze(x, extra_batches=extra, batch_sizes=[8, 16, 32, 64])
+                    ).analyze(x, extra_batches=extra, batch_sizes=sizes)
                 except Exception as exc:  # recorded, continue
                     rows.append({"model": name, "seed": seed, "ok": False, "error": repr(exc)})
                     live.step(force=True, model=name, seed=seed, status="FAILED")
@@ -44,7 +55,7 @@ def main() -> None:
                 doc = Doctor(model, name=name)
                 opt = torch.optim.SGD(model.parameters(), lr=0.01, momentum=0.9)
                 for _step in range(cc["train_steps_for_gradients"]):
-                    out = model(mk(cc["batch_size"], g, dev))
+                    out = model(mk(bs, g, dev))
                     loss = torch.nn.functional.cross_entropy(
                         out.flatten(2).mean(-1) if out.dim() > 2 else out,
                         torch.randint(0, out.shape[1], (out.shape[0],), generator=g).to(dev),

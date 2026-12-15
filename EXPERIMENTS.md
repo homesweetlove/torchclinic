@@ -67,6 +67,41 @@ Exploratory data are in `results/exploratory/`. They were collected while
 another process was using the GPU, or in quick mode, and are **excluded** from
 every final table.
 
+## v2 confirmatory round (run 2026-12-14; results: technical report §5.10)
+
+Pre-registered in [docs/preregistration_v2.md](docs/preregistration_v2.md) on 2026-12-09, before any
+data existed. Algorithms and thresholds are the frozen v1 code.
+
+| ID | What | Config | Approx. GPU time |
+|---|---|---|---|
+| EXP-011 | Bottleneck detection on a fresh 200-scenario split (seeds 9000-9199, RMSNorm+SiLU blocks), primary ground truth = saving >= 10 % and >= 2x the network's median block saving | `exp011_bottleneck_confirm.yaml` | ~2 h |
+| EXP-012 | Recommendation validation with 20 new seeds (100-119) + ResNet-50-CIFAR10 and a d768x12 Transformer (seeds 100-109) | `exp012_recommendations_v2.yaml` | ~1-1.5 h |
+| EXP-013 | Baseline analysis on ResNet-50, ViT-B/16, Transformer-base, UNet-w64 (3 seeds) | `exp013_baseline_large.yaml` | ~20 min |
+| EXP-014 | Profiling overhead on the same large models (3 seeds) | `exp014_overhead_large.yaml` | ~20 min |
+
+`scripts/run_v2.sh` also re-runs the unit tests on CUDA and builds the tables with
+`experiments/analysis/make_results_v2.py` (McNemar + Holm, paired bootstrap, Clopper-Pearson, Wilcoxon).
+CPU code-path check: `bash scripts/smoke_v2.sh` (exploratory output only).
+
+```bash
+MD_USER_APPROVED=1 MD_WAIT_PIDS="<pid of the job to wait for>" bash scripts/start_screen.sh scripts/run_v2.sh
+```
+
+## v3 confirmatory round (run 2026-12-15; results: technical report §5.11)
+
+Pre-registered in [docs/preregistration_v3.md](docs/preregistration_v3.md) before any v3 data existed.
+
+| ID | What | Config | GPU time (actual) |
+|---|---|---|---|
+| EXP-015 | Bottleneck typing against the roofline regime, 150 synthetic scenarios (seeds 15000-15149) | `exp015_typing_regime.yaml` | 3 h 42 min |
+| EXP-016 | Real architectures (8 models x 25 scenarios) with injected, removable anti-patterns | `exp016_real_models.yaml` | 2 h 7 min + 23 min (resume) |
+| EXP-017 | Discrimination of rule-based recommendations (checkpointing, clipping, data movement; 3 x 40 cells) | `exp017_rec_discrimination.yaml` | 7 min |
+
+`scripts/run_v3.sh` runs the CUDA unit tests, the three experiments and
+`experiments/analysis/make_results_v3.py`. EXP-016 stopped after 150 scenarios on an experiment-code bug and
+was resumed for the two remaining models with `scripts/run_v3_resume.sh` (amendment A1-v3 in the
+pre-registration). CPU code-path check: `bash scripts/smoke_v3.sh`.
+
 ## Changes to the protocol made before the final runs
 
 These are recorded so that it is clear what was decided on which data.

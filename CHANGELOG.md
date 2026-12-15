@@ -2,6 +2,18 @@
 
 ## 0.1.0 (unreleased)
 
+* Ran the pre-registered v3 round (EXP-015 to EXP-017, `docs/preregistration_v3.md`, `scripts/run_v3.sh`): bottleneck typing against the roofline regime, real architectures with injected anti-patterns, and discrimination of rule-based recommendations; 5 of 7 hypotheses supported (technical report §5.11). EXP-016 stopped on an experiment-code bug (wrapped children of `nn.TransformerEncoderLayer` break its fused fast path) and was resumed for the two remaining models (`scripts/run_v3_resume.sh`, amendment A1-v3); `make_results_v3.py` merges the two runs.
+* census: FLOPs for fused attention (`_native_multi_head_attention`, CPU flash attention), estimated FLOPs for normalisation / reduction / softmax / pooling, and zero FLOPs for pure data movement, so transformer and CNN totals no longer omit these ops (`tests/unit/test_census_extra_flops.py`).
+* Ran the pre-registered v2 experiment round (EXP-011 to EXP-014, `docs/preregistration_v2.md`, `scripts/run_v2.sh`; technical report §5.10). Experiment scripts accept `--config`; the model zoo adds ResNet-50, ViT-B/16 and a 12-layer Transformer; evaluation supports a relative ground truth and Holm correction.
+* Code review fixes before the v2 runs (amendment A1 in `docs/preregistration_v2.md`; regression tests in `tests/unit/test_review_fixes.py`):
+  * activation analysis: unit axis follows the producing layer (Conv1d/Conv3d, Linear on `N,H,W,C`, RNN with `batch_first=False`); shared activation modules count samples once per forward
+  * structure: no data-flow edges through reused memory of freed outputs; in-place changes between modules exclude the edge from adjacency rules
+  * census: `aten::_copy_from` source/destination order
+  * buffers restored after analysis; multi-input `extra_batches`; `batch_scaling` independent of the memory stage; batch-headroom and explosion recommendation texts; `classify` with invalid peaks and an explicit `async` flag; timer call order over all iterations; `iterations >= 2`; training-monitor edge cases; non-finite values in report charts; `ResourceMonitor` restart
+  * EXP-012: ResNet-50 analysis now runs the what-if trials its interventions are matched against
+* Report: v2/v3 results and limitations (§5.10, §5.11, §6, §7); README summaries updated.
+* Report: added the McNemar top-1 tests (with Holm correction) that the v1 protocol promised but the first report omitted; noted that the EXP-009 config text lists a ResNet-18 the code never trained.
+
 * Renamed from ModelDoctor to TorchClinic (`pip install torchclinic`, `import torchclinic`, CLI `torchclinic`); the PyPI name `modeldoctor` belongs to an unrelated project.
 
 * First implementation:

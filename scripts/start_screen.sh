@@ -16,6 +16,8 @@ fi
 WIN="md-$(date +%H%M%S)"
 screen -S pm -X screen -t "$WIN" bash --login
 sleep 0.5
-CMD="cd '$ROOT' && export PYTHONUNBUFFERED=1 MD_USER_APPROVED=${MD_USER_APPROVED:-0} MD_FORCE=${MD_FORCE:-0} && set -o pipefail && bash $SCRIPT; rc=\$?; echo; echo \"[done] \$(date) exit=\$rc -- shell kept open\""
+WAITP="${MD_WAIT_PIDS:-}"
+case "$WAITP" in *[!0-9\ ]*) echo "[ERROR] MD_WAIT_PIDS must be space-separated numeric PIDs"; exit 2;; esac
+CMD="cd '$ROOT' && export PYTHONUNBUFFERED=1 MD_USER_APPROVED=${MD_USER_APPROVED:-0} MD_FORCE=${MD_FORCE:-0} MD_WAIT_PIDS='$WAITP' && set -o pipefail && bash $SCRIPT; rc=\$?; echo; echo \"[done] \$(date) exit=\$rc -- shell kept open\""
 screen -S pm -p "$WIN" -X stuff "$CMD$(printf '\r')"
 echo "started '$SCRIPT' in screen pm window '$WIN'. Attach with:  screen -x pm"

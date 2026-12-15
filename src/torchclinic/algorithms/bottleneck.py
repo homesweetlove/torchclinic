@@ -40,10 +40,13 @@ def classify(
     """Type a module's time.  ``host_ms`` is the host-side (dispatch) time of the
     same module; on an asynchronous device, host time close to device time
     means the GPU was waiting for the CPU (launch / Python bound)."""
-    if not ex or not peaks or t_ms <= 0:
+    if not ex or not peaks or not t_ms > 0:
         return {"type": "unknown", "explained": None, "floors_ms": None}
     t = t_ms / 1e3
     pf, bw = peaks.get("flops") or np.nan, peaks.get("bandwidth") or np.nan
+    if not (np.isfinite(pf) and np.isfinite(bw) and pf > 0 and bw > 0):
+        # without a valid roofline reference the floors are undefined
+        return {"type": "unknown", "explained": None, "floors_ms": None}
     h2d = peaks.get("h2d")
     if h2d is None or not np.isfinite(h2d):
         h2d = bw
@@ -61,7 +64,12 @@ def classify(
         kind = "transfer"
     elif traffic > 0 and 2 * ex.get("copy_bytes", 0.0) >= 0.5 * traffic:
         kind = "copy"  # materialising copies account for >= half of the traffic
-    host_bound = bool(use_host and host_ms is not None and np.isfinite(peaks.get("h2d") or np.nan) and host_ms >= 0.7 * t_ms)
+    # host time only signals launch/Python-bound execution on an asynchronous device
+    # (CUDA); older peak dicts without the flag mark CUDA by a measured h2d bandwidth
+    is_async = peaks.get("async")
+    if is_async is None:
+        is_async = bool(np.isfinite(peaks.get("h2d") or np.nan))
+    host_bound = bool(use_host and host_ms is not None and is_async and host_ms >= 0.7 * t_ms)
     if kind != "transfer" and (explained < 0.3 or (host_bound and explained < 0.7)):
         kind = "overhead"
     ai = fl / traffic if traffic > 0 else None

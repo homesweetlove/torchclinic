@@ -1,16 +1,18 @@
 # TorchClinic: measurement-based diagnostics for PyTorch models — technical report (draft)
 
-[한국어](technical_report.ko.md)
-
 > **Name.** The project was developed and evaluated as *ModelDoctor* and renamed
 > to TorchClinic before release (the PyPI name was taken). Stored raw data and
 > derived tables label the tool `modeldoctor`; it is the same code.
 >
-> **Status (2026-12-09).** Sections 5–7 are written from the final runs listed
-> in [EXPERIMENTS.md](../EXPERIMENTS.md). Every number below comes from a table
-> in `results/tables` (rebuilt by `experiments/analysis/make_results.py` from
-> `results/raw`). Exploratory and contended runs are not used. One device only
-> (NVIDIA GB10, unified memory); see §6.
+> **Status (2026-12-15).** Three rounds of experiments. Round 1 (EXP-001 to
+> EXP-010, §5.1–5.9) was exploratory-then-final; rounds 2 and 3 (EXP-011 to
+> EXP-017, §5.10–5.11) were pre-registered before any of their data existed
+> ([preregistration_v2.md](preregistration_v2.md),
+> [preregistration_v3.md](preregistration_v3.md), with SHA-256-frozen code and
+> configs). Every number below comes from a table in `results/tables`, rebuilt
+> by `experiments/analysis/make_results*.py` from `results/raw`. Exploratory and
+> contended runs are not used. One device only (NVIDIA GB10, unified memory);
+> see §6.
 
 ## 1. Problem
 
@@ -69,7 +71,10 @@ sure one can be. A full comparison is in [related_work.md](related_work.md).
 
 ## 5. Results
 
-### 5.1 Summary against the hypotheses
+### 5.1 Summary against the hypotheses (round 1)
+
+Round 1 used the v1 ground truth and small models; several verdicts were revisited in rounds 2 and 3 (§5.10, §5.11), whose results supersede the round-1 numbers where they overlap.
+
 
 | ID | Verdict | Key number (final run) |
 |---|---|---|
@@ -122,6 +127,17 @@ Ground truth is the measured ablation saving ≥ 10 % (frozen before the run).
 * MMBD has the highest precision and ties for the best top-1, but its recall
   is the lowest. **H1 is not supported:** its F1 is not higher than the
   baselines'.
+* **Top-1, paired (McNemar exact test, Holm-adjusted over the 6 comparisons;
+  this test was in the protocol but missing from the first version of this
+  report).** On the 49 scenarios with a true bottleneck, MMBD's top-1 is
+  better than FLOPs-only (MMBD-only correct 16, baseline-only 3; p = 0.0044,
+  Holm 0.022) and params-only (22 vs 3; p = 0.00016, Holm 0.0009). It does
+  not differ from single-iteration time (5 vs 1; Holm 0.88), traffic-only
+  (8 vs 3; Holm 0.88), the time+FLOPs composite (2 vs 0; Holm 1.0) or mean
+  time without CI (identical; Holm 1.0). Table:
+  `results/tables/exp006_mcnemar_top1`. No other v1 comparison in this
+  report is corrected for multiple testing; the v2 round
+  ([preregistration_v2.md](preregistration_v2.md)) applies Holm throughout.
 * A large part of the low recall comes from the ground-truth definition. In a
   10-block model of equal blocks each block is close to 10 % of latency, so
   many uninjected blocks cross the 10 % threshold (e.g. scenario 5042: all 10
@@ -250,6 +266,122 @@ The false item no longer appears; the Transformer's top recommendation is now
 activation checkpointing, which EXP-009 measured as effective (−77 % train
 peak memory). The superseded runs are kept in `results/raw`.
 
+### 5.10 Round 2 (pre-registered, EXP-011 to EXP-014, 2026-12-14)
+
+Round 2 fixed the round-1 ground-truth problem (ordinary blocks of uniform
+networks counted as bottlenecks), added seeds and moved to 25–90 M parameter
+models. All four runs were uncontended.
+
+| ID | Claim | Result | Verdict |
+|---|---|---|---|
+| H1' | MMBD F1 ≥ traffic-, FLOPs-, params-only (paired bootstrap, 200 new scenarios) | F1 0.800; differences +0.14 [0.09, 0.19], +0.43 [0.37, 0.49], +0.43 [0.37, 0.49] | Supported |
+| H1'' | MMBD top-1 > FLOPs-only and params-only (McNemar, Holm over 6) | 0.942 vs 0.813 (p_holm 0.004) and 0.604 (p_holm 3e-11) | Supported |
+| H2' | Type accuracy ≥ 0.7, CP lower bound > 0.5 | 164/205 = 0.80 [0.74, 0.85] | Supported |
+| H6' | P(effective \| recommended) CP lower bound ≥ 0.8 | 210/221 = 0.95 [0.91, 0.97] | Supported |
+| H6'' | CEA pruning drops less accuracy than random **and** lowest-activity pruning | vs random p_holm 0.047; vs lowest-activity p_holm 0.94 | Half supported |
+
+Caveats that motivated round 3:
+
+* **MMBD ≈ time ranking.** Against a plain mean-time ranking MMBD had the same
+  top-1 (0.942, identical cases) and a similar F1 (0.800 vs 0.773). The
+  supported H1' says that *time* beats static metrics, not that MMBD's
+  statistics add much.
+* **Compute typing.** Blocks injected as "compute" were typed correctly in 0 %,
+  0 % and 86 % of cases at batch 48, 192 and 384 (exploratory re-analysis,
+  `exp011_posthoc_regime_by_batch`). An analytic roofline check showed that at
+  small batch these blocks are not compute-bound on this device; scored against
+  the physical regime, accuracy was 111/111. The design label, not MMBD, was
+  wrong.
+* **H6' is inflated by measured trials.** Recommendations backed by the tool's
+  own trial runs (AMP, channels-last, larger batch) were effective in 148/150
+  cells; rule-based ones in 62/71 = 0.87 [0.77, 0.94]
+  (`exp012_posthoc_trial_vs_rule`). H6' also measures only P(effective |
+  recommended), not whether the rules discriminate.
+* **Pruning effects are tiny** (mean accuracy drop 0.0015 pp for CEA vs 0.0355 pp random).
+* **Overhead on large models.** Layer timing cost ≤ 1.2 % on ResNet-50, ViT-B/16,
+  a 12-layer Transformer and a UNet (EXP-014, vs 5–270 % on round-1 models), but
+  activation hooks still cost 1.9× (Transformer) to 6.4× (ResNet-50).
+* **Attention FLOPs** were not counted by the census (fused SDPA / MHA ops).
+
+### 5.11 Round 3 (pre-registered, EXP-015 to EXP-017, 2026-12-15)
+
+Before round 3 the census was extended to count attention FLOPs (fused
+multi-head attention equals the decomposed computation exactly; ViT-B/16 35.1
+GFLOPs, ResNet-50 8.18 GFLOPs at batch 1) and norms/pooling/data movement, so
+no op of the evaluated models is left unsupported.
+
+| ID | Claim | Result | Verdict |
+|---|---|---|---|
+| H2v3 | Type accuracy on true, physically unambiguous injected bottlenecks ≥ 0.8 (CP lower ≥ 0.7) **and** every kind's CP lower bound > 0.5 | 226/228 = 0.991 [0.969, 0.999]; compute 45/45, memory 70/70, copy 67/67, transfer 35/35, loop 9/11 [0.48, 0.98] | **Not supported** (loop lower bound 0.48) |
+| H3 | Precision(MMBD) − precision(time ranking without CI) > 0 | +0.029 [0.011, 0.049]; recall equal (0.956) | Supported |
+| H4 | Real architectures: recall on injections with saving ≥ 10 % (excl. host_sync) ≥ 0.8, CP lower ≥ 0.7 | 55/61 = 0.902 [0.798, 0.963] | Supported |
+| H4b | Flag rate on injections with saving < 3 %: CP upper ≤ 0.2 | 0/197, upper 0.019 | Supported |
+| H5 | Type accuracy of detected true injections ≥ 0.7, CP lower > 0.5 | 52/52 = 1.0 [0.932, 1] | Supported |
+| H7 | Rule-based recommendations discriminate: pooled balanced accuracy, bootstrap lower > 0.5 | 0.660 [0.576, 0.743] | Supported |
+| H7b | P(effective \| recommended) CP lower ≥ 0.7 | 50/77 = 0.649 [0.532, 0.755] | **Not supported** |
+
+**EXP-015 (typing, 150 synthetic scenarios).** With batch sizes at which
+compute blocks are compute-bound by a factor of 3, all compute, memory, copy
+and transfer bottlenecks were typed correctly; two Python-loop blocks were
+typed as compute. H2v3 fails only because 11 loop blocks became true
+bottlenecks, too few for the per-kind bound (10/11 would have passed); we
+report it as not supported. MMBD's precision was 0.777: of its 68 false
+positives, 24 were weak injections below the ground-truth threshold and 44 were
+ordinary blocks, 42 of them in 8-block networks, where an ordinary block
+naturally takes ~12 % of the time and crosses the fixed τ = 0.10 (median share
+of those blocks 0.109).
+
+**EXP-016 (real architectures, 8 models × 25 scenarios, 404 injections).**
+ResNet-50, ConvNeXt-T, MobileNetV3-L, EfficientNet-B0, Swin-T, ViT-B/16, a
+d768×12 Transformer and a UNet, each with 1–3 removable anti-patterns
+(`.item()` syncs, Python loops, layout copies, unfused element-wise chains,
+host round trips, redundant compute) wrapped around real leaf modules.
+
+| Method | Recall, saving ≥ 10 % (n = 61) | Flag rate, saving < 3 % (n = 197) |
+|---|---|---|
+| MMBD | 0.902 | 0 |
+| Mean time share, no CI | 0.869 | 0 |
+| Single-iteration time | 0.738 | 0 |
+| Time top-3 | 0.934 | 0.020 |
+| Traffic top-3 | 0.541 | 0.107 |
+| FLOPs top-3 / params top-3 | 0 / 0 | 0 / 0 |
+
+Only 61 of 404 injections (15 %) saved ≥ 10 % of end-to-end time, 28 of them
+host round trips; most injected anti-patterns cost a few percent in these
+models. No `.item()` sync became a true bottleneck, so the known blind spot
+(its cost lands outside the module's time window) could not be tested.
+Static rankings (FLOPs, parameters) found none of the runtime problems.
+
+The first EXP-016 run stopped after 150 scenarios on an experiment-code bug:
+`nn.TransformerEncoderLayer` in eval mode takes a fused fast path that reads its
+children's weights directly, which broke the injection wrapper. PyTorch turns
+that path off whenever a forward hook is attached, so the profiler and the
+hook-free ground truth timed different code. Under amendment A1-v3 (written
+after the partial data had been seen; hypotheses, thresholds, models and seeds
+unchanged) the fast path is switched off for models containing such layers,
+and only the two models that had not run were run with their original seeds;
+the analysis merges both runs. The six completed models contain no such layer.
+
+**EXP-017 (recommendation discrimination, 3 families × 40 cells).** Each
+intervention was applied in every cell, recommended or not; trial runs were
+disabled so only the rules were tested.
+
+| Family | Sensitivity | Specificity | Precision | Balanced accuracy |
+|---|---|---|---|---|
+| Activation checkpointing (peak memory) | 0.68 | 1.00 | 17/17 | 0.84 |
+| Remove copy / transfer block (latency) | 0.82 | 0.83 | 23/25 | 0.83 |
+| Gradient clipping (test accuracy) | 1.00 | 0.17 | 10/35 | 0.58 |
+
+The clipping rule fires from learning rate 0.05 upward, but clipping helped
+only at 0.2–0.8 (accuracy ~10 % → ~90 %); below that training was already
+stable, above it training diverged even with clipping. This rule alone causes
+H7b to fail; without it precision is 40/42 (post hoc). The checkpointing rule
+is conservative (8 missed cells with 10–50 % savings), and the data-movement
+rule misses copies costing 5–10 %, below the detector's 10 % threshold. Three
+checkpointing cells recorded a negative peak memory (baseline taken before the
+previous model was fully freed); excluding them gives the same conclusions
+(balanced accuracy 0.663, precision 0.64 [0.52, 0.75]).
+
 ## 6. Limitations
 
 * **Hook attribution.** Work done outside module boundaries goes to the parent module's exclusive time.
@@ -258,25 +390,41 @@ peak memory). The superseded runs are kept in `results/raw`.
 * **Evidence levels.** They reflect measurement stability, not systematic error.
 * **Utilisation depends on the input distribution.** Results hold only for data that represent the deployment workload.
 * **Hardware coverage.** Development and experiments use one unified-memory device (GB10). Results on discrete GPUs remain to be validated.
-* **Small models.** The models are small (0.1–11 M parameters, 0.07–6 ms). Overhead percentages and the pruning results would differ on large models.
+* **Small models (round 1).** Round-1 models are small (0.1–11 M parameters, 0.07–6 ms). Rounds 2–3 add 5–90 M parameter models (ResNet-50, ConvNeXt-T, Swin-T, ViT-B/16, a 12-layer Transformer, UNet); the pruning results were measured on small models only.
 * **EXP-003 ground truth.** The 10 % ablation-saving threshold marks many ordinary blocks of uniform models as bottlenecks, which caps every method's recall (§5.3).
 * **Few measurable recommendations.** OPR and DCE (below the strong level) were evaluated on 2–5 items per group; the data cannot support conclusions about them.
 * **EXP-010 CPU run.** Another researcher's GPU process was present during part of the CPU reproducibility run. It is a CPU-only experiment and is kept as final, but its CPU timings may include that interference.
+* **Multiple comparisons.** Apart from the McNemar table in §5.3, v1 comparisons are not corrected for multiple testing.
+* **EXP-009 config text.** `exp009_recommendations.yaml` lists "ResNet18-CIFAR10 (short training)" among the trained models, but the code trained MLP-MNIST, SmallCNN-CIFAR10 and a TinyTransformer (plus the unstable MLP and the copy/transfer network); no ResNet was used in EXP-009. The numbers in §5.7 are for the models the code ran.
+* **Single developer.** The tool, the baselines and the evaluation were written by the same team; there is no independent replication.
+
+* **Fixed bottleneck threshold.** τ = 0.10 is absolute; in networks with few blocks an ordinary block exceeds it (EXP-015: 44 false positives in 8-block networks). A threshold relative to the other blocks is planned.
+* **Fused paths are invisible to hooks.** Attaching a forward hook disables PyTorch's fused Transformer fast path, so for such models TorchClinic profiles the unfused path, not the one used in deployment (§5.11).
+* **Injected anti-patterns were mostly small in real models.** Only 61 of 404 EXP-016 injections were true bottlenecks, about half of them host round trips; per-kind and per-model samples are small.
+* **Gradient-clipping rule over-fires** (EXP-017 specificity 0.17). Recommendations backed by trial runs are reliable (148/150); rule-only recommendations are reliable for checkpointing and data movement but not for clipping.
+* **Rounds 2–3 amendments.** Round 2 had amendment A1 (code fixes before any v2 data); round 3 had A1-v3 (EXP-016 resumed after an experiment-code bug, after partial data had been seen). Both are documented in the pre-registrations.
 
 ## 7. Conclusion
 
-On one unified-memory GPU and seven small models, TorchClinic's measurement
-layer was reproducible (identical FLOPs/params across seeds, 112/112
-conditions without errors) and agreed with existing counters. Two of the
-statistical components did what they were designed to do: the utilisation
-rule made no false dead-unit claim and abstained when samples were too few,
-and the adaptive stability detector found 59/60 anomalies with no false
-alarms where fixed thresholds raised them in half the normal runs. Every
-recommendation it made was effective when applied (26/26), and it did not
-recommend the two changes that turned out harmful.
+On one unified-memory GPU, TorchClinic's measurement layer was reproducible
+and agreed with existing counters, and its statistical utilisation and
+stability rules did what they were designed to do (round 1).
 
-The bottleneck algorithm (MMBD) is precise (0.88) and tied for the best
-top-1, but did **not** beat simple baselines on F1. Compute-bound blocks are
-often typed as memory-bound. CEA and OPR could not be distinguished from
-their baselines at this scale. These are the parts to improve and re-test,
-on larger models and on discrete GPUs.
+The pre-registered rounds sharpen the picture of the bottleneck algorithm.
+Time-based detection clearly beats static metrics (FLOPs, parameters,
+traffic): on real architectures FLOPs and parameter rankings found none of the
+injected runtime problems, while on eight real models MMBD found 90 % of injected
+anti-patterns that cost ≥ 10 % of end-to-end time, with no false flags on
+harmless ones, and typed every one it found correctly. On synthetic scenarios
+whose labels match the physical regime it typed 99 % of bottlenecks
+correctly; the low round-1/2 compute accuracy came from mislabelled
+scenarios. MMBD's confidence-interval rule adds only a small precision gain
+(+3 pp) over a plain time ranking, and its fixed threshold over-flags blocks
+in small networks.
+
+Recommendations backed by the tool's own measured trials were almost always
+effective. Rule-only recommendations discriminate better than chance overall;
+the checkpointing and data-movement rules are precise, but the
+gradient-clipping rule fires far too often and must be revised before its
+advice can be trusted. All results are from one device; discrete GPUs remain
+to be tested.

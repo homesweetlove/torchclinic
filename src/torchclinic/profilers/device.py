@@ -31,7 +31,8 @@ def _time_fn(fn, device: torch.device, reps: int) -> float:
 
 @lru_cache(maxsize=8)
 def device_peaks(device_str: str, dtype_str: str = "float32") -> dict[str, float]:
-    """Return measured ``{"flops": FLOP/s, "bandwidth": B/s, "h2d": B/s, "d2h": B/s}``."""
+    """Return measured ``{"flops": FLOP/s, "bandwidth": B/s, "h2d": B/s, "d2h": B/s, "async": bool}``
+    (``async``: kernels run asynchronously to the host, i.e. CUDA)."""
     device = torch.device(device_str)
     dtype = getattr(torch, dtype_str)
     n = 4096 if device.type == "cuda" else 1024
@@ -44,7 +45,13 @@ def device_peaks(device_str: str, dtype_str: str = "float32") -> dict[str, float
     y = torch.empty_like(x)
     t = _time_fn(lambda: y.copy_(x), device, reps=50 if device.type == "cuda" else 10)
     bw = 2 * m * 4 / t  # read + write
-    out = {"flops": float(flops), "bandwidth": float(bw), "h2d": float("nan"), "d2h": float("nan")}
+    out = {
+        "flops": float(flops),
+        "bandwidth": float(bw),
+        "h2d": float("nan"),
+        "d2h": float("nan"),
+        "async": device.type == "cuda",
+    }
     if device.type == "cuda":
         host = torch.empty(m, dtype=torch.float32).pin_memory()
         dev = torch.empty(m, dtype=torch.float32, device=device)

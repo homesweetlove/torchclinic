@@ -1,0 +1,19 @@
+id: EXP-012
+title: Validation of recommendations, more seeds and larger models (v2, pre-registered)
+type: confirmatory (pre-registered in docs/preregistration_v2.md)
+research_question: Does the EXP-009 result (every recommended intervention effective) hold with 20 fresh seeds and on ResNet-50 / a 12-layer Transformer?
+hypothesis: >-
+  H6' the Clopper-Pearson 95% lower bound of P(effective | recommended) is >= 0.8 over all recommended cells.
+  H6'' CEA pruning keeps accuracy (drop <= 0.5 pp) more often than random and lowest-activity pruning of the same unit count (paired over seeds).
+interventions: [mixed_precision_bf16, mixed_precision_fp16, channels_last, batch_x4, prune_removable_units (CEA), prune_random (control), prune_lowest_activity (sparsity-only), gradient_clipping, activation_checkpointing, remove_copies, remove_transfers]
+controlled_variables: {original model never modified (state-dict checksum); MLP-MNIST, SmallCNN-CIFAR10, TinyTransformer, ResNet-50-CIFAR10 (2 epochs), Transformer d768 x12}
+classification: effective = target metric improves >= 5 % and accuracy drop <= 0.5 pp; harmful = accuracy drop > 0.5 pp or target metric worse by > 5 %; otherwise ineffective (frozen v1 rule)
+seeds: [100, 101, 102, 103, 104, 105, 106, 107, 108, 109, 110, 111, 112, 113, 114, 115, 116, 117, 118, 119]
+large_models:
+  seeds: [100, 101, 102, 103, 104, 105, 106, 107, 108, 109]
+  resnet50_epochs: 2
+  resnet50_batch: 128
+  transformer_seq: 512
+  transformer_batch: 16
+statistics: Clopper-Pearson 95% for proportions; mean and 95% t-interval over seeds; Wilcoxon signed-rank (paired over seeds) for CEA vs controls with Holm correction
+seed: 0

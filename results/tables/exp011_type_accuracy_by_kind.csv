@@ -1,0 +1,6 @@
+kind,mean,count
+compute,0.31666666666666665,60
+copy,1.0,24
+loop,1.0,44
+memory,1.0,51
+transfer,1.0,26

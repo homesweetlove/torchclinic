@@ -1,0 +1,42 @@
+id: EXP-016
+title: Bottleneck detection in real architectures with injected, removable anti-patterns (v3, pre-registered)
+type: confirmatory (pre-registered in docs/preregistration_v3.md before any data existed)
+research_question: >-
+  EXP-003/011 used synthetic block networks.  Does MMBD find, and correctly type, realistic performance anti-patterns
+  placed inside real architectures, and does it stay quiet about injections that cost almost nothing?
+hypothesis: >-
+  H4 recall: among injections with ablation saving s >= 0.10, MMBD detects the injection in >= 80 %
+  (Clopper-Pearson 95% lower bound >= 0.7).
+  H4b specificity: among injections with s < 0.03, MMBD flags the injection in <= 20 % (Clopper-Pearson upper bound <= 0.2).
+  H5 type: among detected injections with s >= 0.10 and a defined expected type, type accuracy >= 0.7
+  (Clopper-Pearson lower bound > 0.5).
+comparison: [mmbd, time_mean_no_ci, time_single_iter, flops_rank, traffic_rank, params_rank]
+controlled_variables: {device: cuda, warmup: 10, iterations: 50, ablation_warmup: 5, tau: 0.10, k: 3, dtype: float32, mode: eval inference}
+ablation_reps: 3
+models:
+  - {name: resnet50, hw: 224, batch: 32}
+  - {name: convnext_tiny, hw: 224, batch: 32}
+  - {name: mobilenet_v3_large, hw: 224, batch: 64}
+  - {name: efficientnet_b0, hw: 224, batch: 64}
+  - {name: swin_t, hw: 224, batch: 16}
+  - {name: vit_b_16, hw: 224, batch: 16}
+  - {name: transformer_base, seq: 256, batch: 8}
+  - {name: unet, label: unet_w64, w: 64, hw: 128, batch: 8}
+scenarios_per_model: 25
+seed_base: 16000
+n_injected: [1, 2, 2, 3]
+anti_patterns: >-
+  host_sync (.item() n times; expected overhead), py_loop (n tiny kernels on an 8-element slice; overhead),
+  layout_copy (n transpose().contiguous() round trips; copy), unfused_elementwise (n full-tensor y*1.0; memory if the
+  output is >= 8 MiB, otherwise type not evaluated), host_roundtrip (n .cpu().to(device); transfer),
+  redundant_compute (module evaluated n extra times, result discarded; location only, detected if the wrapper or its
+  wrapped module is flagged).  Sites: leaf modules called exactly once per forward with a floating-point output of
+  rank >= 2, drawn uniformly from the seed.  Outputs are bit-identical to the original model.
+ground_truth: >-
+  s_j = (t_all - t_without_j) / t_all, hook-free end-to-end latency, median of 3 x 50 runs.  True bottleneck: s >= 0.10.
+  Clear negative: s < 0.03.  0.03 <= s < 0.10: reported only.
+statistics: >-
+  Clopper-Pearson 95% for proportions; per-model and per-kind breakdowns reported; no exclusions besides the global
+  contention rule.
+stop_conditions: another GPU compute process appears (run kept as contended, excluded)
+seed: 0

@@ -136,8 +136,33 @@ def build(name: str, **kw: Any) -> tuple[nn.Module, Any]:
     if name == "transformer":
         return TinyTransformer(), lambda b, g, dev: torch.randint(0, 1000, (b, 128), generator=g).to(dev)
     if name == "unet":
-        return UNet(), img(3, kw.get("hw", 64))
+        return UNet(w=kw.get("w", 32)), img(3, kw.get("hw", 64))
+    # ---- larger models (v2 scaling experiments EXP-013/014; random init, no downloads)
+    if name == "resnet50":
+        return torchvision.models.resnet50(weights=None, num_classes=kw.get("num_classes", 10)), img(3, kw.get("hw", 224))
+    if name == "vit_b_16":
+        hw = kw.get("hw", 224)
+        return torchvision.models.vit_b_16(weights=None, image_size=hw, num_classes=kw.get("num_classes", 10)), img(3, hw)
+    if name in ("convnext_tiny", "swin_t", "efficientnet_b0"):
+        hw = kw.get("hw", 224)
+        return getattr(torchvision.models, name)(weights=None, num_classes=kw.get("num_classes", 10)), img(3, hw)
+    if name == "transformer_base":
+        seq = kw.get("seq", 256)
+        m = TinyTransformer(d=768, heads=12, layers=12, max_len=max(512, seq))
+        return m, lambda b, g, dev: torch.randint(0, 1000, (b, seq), generator=g).to(dev)
     raise KeyError(name)
+
+
+def model_spec(entry: str | dict[str, Any]) -> tuple[str, str, dict[str, Any]]:
+    """Config model entry -> (label, builder name, builder kwargs).
+
+    An entry is either a builder name (``"resnet18"``) or a mapping such as
+    ``{"name": "resnet50", "hw": 224, "batch": 16}``; ``batch`` and ``label`` are
+    not passed to the builder."""
+    if isinstance(entry, str):
+        return entry, entry, {}
+    kw = {k: v for k, v in entry.items() if k not in ("name", "label", "batch")}
+    return str(entry.get("label", entry["name"])), str(entry["name"]), kw
 
 
 MODELS = ["mlp", "cnn", "resnet18", "mobilenet_v3_small", "lstm", "transformer", "unet"]

@@ -34,3 +34,4 @@ results/comparisons/
 results/reports/
 data/
 environment/env_setup.json
+.coverage

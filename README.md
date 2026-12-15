@@ -8,14 +8,25 @@ It tells you **where** time and memory go, **why**, how sure it is, and
 **what to try next**. Every finding states its evidence level, and anything
 not backed by enough evidence is labelled *needs verification*.
 
-> **Status: 0.1.0, pre-release.** Formerly developed as *ModelDoctor*. The
-> experiments EXP-000 to EXP-010 were run on one NVIDIA GB10 (unified memory)
-> with seven small models; results, including the hypotheses that were **not**
-> supported, are in [docs/technical_report.md](docs/technical_report.md).
-> In short: recommendations it marked as beneficial were effective in 26/26
-> applied runs; the adaptive stability detector found 59/60 injected anomalies
-> with no false alarms; the bottleneck ranking (MMBD) was precise (0.88) but did
-> not beat simple baselines on F1. Results on other hardware are not validated.
+> **Status: 0.1.0, pre-release.** Formerly developed as *ModelDoctor*. Three
+> rounds of experiments (EXP-000 to EXP-017) were run on one NVIDIA GB10
+> (unified memory); rounds 2 and 3 were pre-registered with frozen code. All
+> results, including the hypotheses that were **not** supported, are in
+> [docs/technical_report.md](docs/technical_report.md). In short:
+>
+> * On eight real architectures (ResNet-50, ConvNeXt-T, MobileNetV3, EfficientNet,
+>   Swin-T, ViT-B/16, Transformer, UNet) the bottleneck detector found 90 % of
+>   injected problems that cost ≥ 10 % of runtime, flagged none of 197 harmless
+>   ones, and typed every detected one correctly. FLOPs or parameter rankings
+>   found none of them.
+> * Bottleneck type (compute / memory / copy / transfer / overhead) was correct
+>   for 99 % of synthetic bottlenecks whose regime is physically unambiguous.
+> * Recommendations backed by the tool's own measured trials were effective in
+>   148/150 cases. Rule-only advice is reliable for activation checkpointing and
+>   data movement, but the gradient-clipping rule fires far too often.
+> * Known weak spots: a fixed 10 % threshold over-flags blocks in small networks;
+>   hooks disable PyTorch's fused Transformer path, so that path is not profiled;
+>   activation hooks cost 1.9–6.4x. Results on other hardware are not validated.
 
 ## What it measures
 
@@ -102,6 +113,8 @@ torchclinic env
 
 * Module times come from forward hooks. Work done outside module boundaries is attributed to the parent's *exclusive* time. Custom CUDA extensions and compiled graphs are opaque to the FLOP census and are listed under `unsupported_ops`.
 * Hook overhead is measured and reported (`result["hook_overhead"]`); see EXP-008.
+* Attaching forward hooks turns off PyTorch's fused fast path of `nn.TransformerEncoderLayer` in eval mode, so for those models the profiled path is the unfused one.
+* Gradient-explosion advice from the training monitor is conservative to the point of over-firing (EXP-017); treat it as a hint and confirm with a short trial.
 * On unified-memory devices, "GPU memory" and host memory share one pool. TorchClinic reports allocator statistics and labels the memory model, and does not claim a separate dedicated-memory budget.
 * Evidence levels are **not probabilities**. They summarise the stability of a finding under resampling (DCE).
 * Low utilisation is never reported as "unnecessary" by itself. Pruning recommendations carry risk and *needs verification* flags.
@@ -112,6 +125,18 @@ See [REPRODUCIBILITY.md](REPRODUCIBILITY.md) and [EXPERIMENTS.md](EXPERIMENTS.md
 All main experiments run inside the GNU Screen session `pm`
 (`scripts/start_screen.sh`). Each run stores its own code snapshot, command,
 config, environment, raw data, resource trace and terminal logs.
+
+### Raw data
+The raw measurements of all experiments (EXP-000 to EXP-017, 42 MB, CC BY 4.0) are attached to the
+[v0.1.0 release](https://github.com/homesweetlove/torchclinic/releases/tag/v0.1.0) as
+`torchclinic-rawdata-20261215.tar.gz`. To rebuild every table from them:
+```bash
+tar xzf torchclinic-rawdata-20261215.tar.gz --strip-components=1
+python -m experiments.analysis.make_results
+python -m experiments.analysis.make_results_v2
+python -m experiments.analysis.make_results_v3
+```
+Machine paths and account names in the raw files were redacted; see `DATA_README.md` inside the archive.
 
 ## Related tools
 

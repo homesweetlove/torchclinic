@@ -54,6 +54,31 @@ def default_input_fn(batch: Any) -> Any:
     return batch
 
 
+def _same_structure(a: Any, b: Any) -> bool:
+    """True when ``a`` and ``b`` are both tensors, both dicts with the same keys, or
+    both tuples/lists of the same length whose items have the same structure."""
+    if isinstance(a, torch.Tensor) or isinstance(b, torch.Tensor):
+        return isinstance(a, torch.Tensor) and isinstance(b, torch.Tensor)
+    if isinstance(a, dict) or isinstance(b, dict):
+        return isinstance(a, dict) and isinstance(b, dict) and set(a) == set(b)
+    if isinstance(a, (tuple, list)) and isinstance(b, (tuple, list)):
+        return len(a) == len(b) and all(_same_structure(x, y) for x, y in zip(a, b))
+    return type(a) is type(b)
+
+
+def matching_input_fn(reference: Any) -> Callable[[Any], Any]:
+    """Default conversion of ``extra_batches`` items in :meth:`Doctor.analyze`.
+
+    A batch that already has the structure of ``sample_input`` is used as is
+    (multi-input models: ``(a, b)`` stays ``(a, b)``); anything else goes through
+    :func:`default_input_fn` (DataLoader ``(x, y)`` -> ``x``)."""
+
+    def fn(batch: Any) -> Any:
+        return batch if _same_structure(batch, reference) else default_input_fn(batch)
+
+    return fn
+
+
 def resize_batch(inputs: Any, bs: int) -> Any:
     """Build an input with batch size ``bs`` by cycling the samples of ``inputs``."""
     b = batch_size_of(inputs)
@@ -216,6 +241,7 @@ class Doctor:
                         "bandwidth": cfg.peak_bandwidth,
                         "h2d": float("nan"),
                         "d2h": float("nan"),
+                        "async": dev.type == "cuda",
                         "kind": "user-supplied",
                     }
                 else:
@@ -228,13 +254,13 @@ class Doctor:
                     }
                 if batch_sizes or cfg.batch_scaling:
                     with stage("batch_scaling"), _backward_capable(self.model):
-                        data["memory"]["batch_scaling"] = batch_scaling(
+                        data.setdefault("memory", {})["batch_scaling"] = batch_scaling(
                             self.model, lambda b: resize_batch(x, b), list(batch_sizes or cfg.batch_scaling), dev
                         )
             if cfg.activations:
                 with stage("activations"):
                     aa = ActivationAnalyzer(self.model, cfg, dev)
-                    fn = input_fn or default_input_fn
+                    fn = input_fn or matching_input_fn(sample_input)
                     batches = [x] + ([] if extra_batches is None else list(extra_batches))
                     aa.observe(batches, move=lambda b: move_to(fn(b) if b is not x else b, dev))
                     data["activations"] = aa.results()
@@ -322,7 +348,7 @@ class Doctor:
     def training_report(self) -> AnalysisResult:
         if self._monitor is None or self._monitor.step_idx == 0:
             raise RuntimeError("no training steps were monitored")
-        data = {
+        data: dict[str, Any] = {
             "model_name": self.name,
             "stability": self._monitor.summary(),
             "environment": environment_info(),

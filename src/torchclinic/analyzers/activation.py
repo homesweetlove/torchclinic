@@ -1,7 +1,20 @@
 """Neuron / channel utilisation analysis from streaming statistics over many
 input batches.
 
-Unit = output channel (conv: dim 1 of N,C,...; linear / sequence: last dim).
+Unit = output channel.  The unit axis follows the layer that produced the
+tensor: dim 1 of ``N, C, ...`` after a convolution, the last dim after a linear
+layer (also on ``N, H, W, C`` tensors) or a recurrent layer; RNN outputs with
+``batch_first=False`` are read as ``T, N, C`` so that samples are counted along
+the batch axis.  An activation module takes the layout of the most recent
+producer output with the same shape (normalisation layers in between keep the
+shape); without one, rank >= 4 means channels-first and rank <= 3 last-dim.
+
+A module called several times in one forward pass (a shared activation module,
+e.g. torchvision ResNet's ``relu``) contributes its samples and one batch once
+per forward; the calls are pooled unit by unit (a unit is never-active only if
+it is inactive at every call site).  Calls with a different unit count than the
+first call cannot be pooled and are skipped and counted (``skipped_calls``).
+
 For every monitored module and unit we accumulate over **all observations**
 (samples x spatial / temporal positions):
 
@@ -42,6 +55,24 @@ RELU_FAMILY = (nn.ReLU, nn.ReLU6)
 SMOOTH = (nn.GELU, nn.SiLU, nn.Mish, nn.ELU, nn.Hardswish, nn.LeakyReLU, nn.PReLU, nn.SELU, nn.Softplus, nn.CELU)
 SATURATING = (nn.Tanh, nn.Sigmoid, nn.Hardsigmoid, nn.Hardtanh)
 PRODUCERS = (nn.Linear, nn.Conv1d, nn.Conv2d, nn.Conv3d, nn.LSTM, nn.GRU, nn.RNN)
+CONVS = (nn.Conv1d, nn.Conv2d, nn.Conv3d)
+
+# where the unit (channel) axis and the sample (batch) axis of an output are
+CHANNELS_FIRST = "channels_first"  # N, C, *spatial (convolutions)
+CHANNELS_LAST = "channels_last"  # N, *, C (linear layers, batch-first sequences)
+TIME_MAJOR = "time_major"  # T, N, C (recurrent layers with batch_first=False)
+UNBATCHED = "unbatched"  # T, C without a batch axis (unbatched recurrent input)
+
+
+def producer_layout(m: nn.Module, out: torch.Tensor) -> str:
+    """Layout of the output ``out`` of producer ``m``."""
+    if isinstance(m, CONVS):
+        return CHANNELS_FIRST
+    if isinstance(m, nn.RNNBase):
+        if out.dim() == 2:
+            return UNBATCHED
+        return CHANNELS_LAST if m.batch_first else TIME_MAJOR
+    return CHANNELS_LAST
 
 
 def family_of(m: nn.Module) -> str:
@@ -54,13 +85,17 @@ def family_of(m: nn.Module) -> str:
     return "linear"
 
 
-def _channels_view(t: torch.Tensor, m: nn.Module, conv_like: bool) -> tuple[torch.Tensor, torch.Tensor] | None:
+def _channels_view(t: torch.Tensor, layout: str) -> tuple[torch.Tensor, torch.Tensor] | None:
     """Return (values[obs, C], per_sample_summary[S, C])."""
     if t.dim() == 0 or not t.is_floating_point():
         return None
+    if layout == UNBATCHED:
+        t = t.unsqueeze(0)
+    elif layout == TIME_MAJOR and t.dim() >= 3:
+        t = t.transpose(0, 1)
     if t.dim() == 1:
         t = t.unsqueeze(0)
-    if conv_like and t.dim() >= 3:
+    if layout == CHANNELS_FIRST and t.dim() >= 3:
         c = t.shape[1]
         per_sample = t.flatten(2).mean(-1)  # N, C
         vals = t.transpose(0, 1).reshape(c, -1).T
@@ -74,13 +109,16 @@ def _channels_view(t: torch.Tensor, m: nn.Module, conv_like: bool) -> tuple[torc
 
 
 class _UnitStats:
-    def __init__(self, name: str, family: str, conv_like: bool, cfg: Any, device: torch.device) -> None:
-        self.name, self.family, self.conv_like, self.cfg = name, family, conv_like, cfg
+    def __init__(self, name: str, family: str, cfg: Any, device: torch.device) -> None:
+        self.name, self.family, self.cfg = name, family, cfg
         self.dev = device
         self.c: int | None = None
         self.n = 0
         self.samples = 0
         self.batches = 0
+        self.calls = 0
+        self.skipped_calls = 0
+        self._last_fwd: int | None = None
         self.batch_pos: list[np.ndarray] = []
         self.batch_n: list[int] = []
         self.reservoir: list[np.ndarray] = []
@@ -102,8 +140,11 @@ class _UnitStats:
             self.ps_n = 0
 
     @torch.no_grad()
-    def update(self, t: torch.Tensor) -> None:
-        r = _channels_view(t.detach(), None, self.conv_like)  # type: ignore[arg-type]
+    def update(self, t: torch.Tensor, layout: str = CHANNELS_LAST, fwd: int | None = None) -> None:
+        """Add one call's output.  ``fwd`` identifies the forward pass: further
+        calls in the same forward pool into the same batch without counting its
+        samples again (``fwd=None``: every call is a new batch)."""
+        r = _channels_view(t.detach(), layout)
         if r is None:
             return
         vals, per_sample = r
@@ -111,7 +152,9 @@ class _UnitStats:
         if self.c is None:
             self._init(vals.shape[1])
         if vals.shape[1] != self.c:
+            self.skipped_calls += 1
             return
+        self.calls += 1
         pos = (vals > self.cfg.dead_threshold).sum(0).to(torch.float64)
         self.pos += pos
         self.s1 += vals.sum(0)
@@ -119,10 +162,15 @@ class _UnitStats:
         self.vmin = torch.minimum(self.vmin, vals.min(0).values)
         self.vmax = torch.maximum(self.vmax, vals.max(0).values)
         self.n += vals.shape[0]
-        self.samples += per_sample.shape[0]
-        self.batches += 1
-        self.batch_pos.append(pos.cpu().numpy())
-        self.batch_n.append(int(vals.shape[0]))
+        if fwd is None or fwd != self._last_fwd:
+            self._last_fwd = fwd
+            self.samples += per_sample.shape[0]
+            self.batches += 1
+            self.batch_pos.append(pos.cpu().numpy())
+            self.batch_n.append(int(vals.shape[0]))
+        else:  # another call site of a shared module in the same forward: same samples, same batch
+            self.batch_pos[-1] = self.batch_pos[-1] + pos.cpu().numpy()
+            self.batch_n[-1] += int(vals.shape[0])
         self.zero_frac_sum += float((vals.abs() <= 1e-12).double().mean()) * vals.shape[0]
         if self.sim:
             ps = per_sample.to(torch.float64)
@@ -204,6 +252,9 @@ class _UnitStats:
         # redundancy
         redundant_units: list[int] = []
         pairs: list[tuple[int, int, float]] = []
+        # independent samples behind the per-sample summaries: a shared module adds one
+        # summary per call, but the calls of one forward see the same samples
+        n_ind = min(self.ps_n, self.samples) if self.sim else 0
         if self.sim and self.ps_n > 2:
             m1 = self.ps1 / self.ps_n
             cov = self.ps2 / self.ps_n - torch.outer(m1, m1)
@@ -214,10 +265,10 @@ class _UnitStats:
             corr[~valid, :] = 0.0
             corr[:, ~valid] = 0.0
             # Fisher-z lower 95% bound of |r| must exceed the threshold (guards against small-sample noise)
-            nn_ = max(self.ps_n - 3, 1)
+            nn_ = max(n_ind - 3, 1)
             z = np.arctanh(np.clip(np.abs(corr), 0, 1 - 1e-12))
             lower = np.tanh(z - 1.96 / np.sqrt(nn_))
-            hi = (lower >= cfg.redundancy_corr) & (self.ps_n >= 30)
+            hi = (lower >= cfg.redundancy_corr) & (n_ind >= 30)
             kept: list[int] = []
             for i in range(self.c):
                 if not valid[i]:
@@ -239,6 +290,8 @@ class _UnitStats:
             "observations": int(n),
             "samples": int(self.samples),
             "batches": int(self.batches),
+            "calls_per_batch": float(self.calls / self.batches) if self.batches else 0.0,
+            "skipped_calls": int(self.skipped_calls),
             "sparsity": float(self.zero_frac_sum / n),
             "activity_rate_mean": float(freq.mean()),
             "never_active_units": np.where(never)[0].tolist(),
@@ -272,7 +325,6 @@ class ActivationAnalyzer:
         self.stats: dict[str, _UnitStats] = {}
         self.handles: list[Any] = []
         mods = named_modules_unique(model)
-        succ_act = {}
         self.targets: list[tuple[str, nn.Module]] = []
         for n, m in mods:
             if layers is not None and n not in layers:
@@ -280,34 +332,62 @@ class ActivationAnalyzer:
             fam = family_of(m)
             if fam != "linear" or (include_producers and isinstance(m, PRODUCERS)):
                 self.targets.append((n, m))
-                conv_like = isinstance(m, (nn.Conv1d, nn.Conv2d, nn.Conv3d, nn.BatchNorm1d, nn.BatchNorm2d))
-                self.stats[n] = _UnitStats(n, fam, conv_like, cfg, device)
-        self._succ_act = succ_act
+                self.stats[n] = _UnitStats(n, fam, cfg, device)
+        target_ids = {id(m) for _, m in self.targets}
+        # producers that are not monitored still report the layout of their outputs
+        self._layout_only = [m for _, m in mods if isinstance(m, PRODUCERS) and id(m) not in target_ids]
+        self._recent: list[tuple[tuple[int, ...], str]] = []  # (shape, layout) of producer outputs in this forward
+        self._fwd = 0
+
+    def _remember(self, m: nn.Module, t: torch.Tensor) -> str:
+        layout = producer_layout(m, t)
+        self._recent.append((tuple(t.shape), layout))
+        if len(self._recent) > 512:
+            del self._recent[:256]
+        return layout
+
+    def _layout_for(self, t: torch.Tensor) -> str:
+        """Layout of an activation output: that of the latest producer output of the same shape."""
+        shape = tuple(t.shape)
+        for s, layout in reversed(self._recent):
+            if s == shape:
+                return layout
+        return CHANNELS_FIRST if t.dim() >= 4 else CHANNELS_LAST
+
+    def _layout_hook(self, m: nn.Module, args: Any, out: Any) -> None:
+        t = next(iter(tensors_in(out)), None)
+        if t is not None:
+            self._remember(m, t)
 
     def _hook(self, name: str) -> Any:
         def h(m: nn.Module, args: Any, out: Any) -> None:
-            st = self.stats[name]
             t = next(iter(tensors_in(out)), None)
             if t is None:
                 return
-            if st.c is None and not isinstance(m, (nn.Conv1d, nn.Conv2d, nn.Conv3d)):
-                # activation modules inherit conv layout when their input is 4-D/3-D image-like
-                st.conv_like = t.dim() == 4 or (t.dim() == 3 and isinstance(m, nn.Conv1d))
-            st.update(t)
+            layout = self._remember(m, t) if isinstance(m, PRODUCERS) else self._layout_for(t)
+            self.stats[name].update(t, layout, self._fwd)
 
         return h
 
     def observe(self, batches: Any, max_batches: int | None = None, move: Any = None) -> int:
-        """Run the model in eval mode (no grad) over ``batches`` and update stats."""
+        """Run the model without autograd over ``batches`` and update the statistics.
+
+        The model runs in its current mode; :class:`~torchclinic.Doctor` puts it
+        in eval mode first (dropout / batch-norm updates would distort the
+        statistics)."""
         count = 0
         with hooks_removed_on_exit(self.handles):
             for n, m in self.targets:
                 self.handles.append(m.register_forward_hook(self._hook(n)))
+            for m in self._layout_only:
+                self.handles.append(m.register_forward_hook(self._layout_hook))
             with torch.inference_mode():
                 for b in batches:
                     if max_batches is not None and count >= max_batches:
                         break
                     x = move(b) if move else b
+                    self._fwd += 1
+                    self._recent.clear()
                     call_model(self.model, x)
                     count += 1
         return count
@@ -323,5 +403,7 @@ class ActivationAnalyzer:
                 "dead_rate_bound": self.cfg.dead_rate_bound,
                 "redundancy_corr": self.cfg.redundancy_corr,
                 "constant_rel_std": 1e-3,
+                "unit_axis": "channels after convolutions, last dim after linear / recurrent layers "
+                "(matched by output shape); rank >= 4 channels-first otherwise",
             },
         }

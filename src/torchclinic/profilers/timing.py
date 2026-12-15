@@ -62,7 +62,7 @@ class _Stamp:
 
 def _elapsed_ms(a: _Stamp, b: _Stamp) -> tuple[float, float]:
     host = (b.host - a.host) * 1e3
-    dev = a.event.elapsed_time(b.event) if a.event is not None else host
+    dev = a.event.elapsed_time(b.event) if a.event is not None and b.event is not None else host
     return dev, host
 
 
@@ -207,7 +207,6 @@ class LayerTimer:
         if self.device.type == "cuda":
             torch.cuda.synchronize(self.device)
         per: dict[str, dict[str, float]] = {}
-        order: list[str] = []
         for c in self._calls:
             if c.end is None:
                 continue
@@ -217,22 +216,25 @@ class LayerTimer:
             for ci in c.children:
                 cc = self._calls[ci]
                 if cc.end is not None:
-                    d, h = _elapsed_ms(cc.start, cc.end)
-                    child_inc += d
-                    child_host += h
-            d = per.setdefault(
+                    dev_ms, host_ms = _elapsed_ms(cc.start, cc.end)
+                    child_inc += dev_ms
+                    child_host += host_ms
+            acc = per.setdefault(
                 c.name, {"inclusive": 0.0, "exclusive": 0.0, "host_inclusive": 0.0, "host_exclusive": 0.0, "calls": 0}
             )
-            d["inclusive"] += inc
-            d["exclusive"] += max(inc - child_inc, 0.0)
-            d["host_inclusive"] += host
-            d["host_exclusive"] += max(host - child_host, 0.0)
-            d["calls"] += 1
-            if c.name not in order:
-                order.append(c.name)
+            acc["inclusive"] += inc
+            acc["exclusive"] += max(inc - child_inc, 0.0)
+            acc["host_inclusive"] += host
+            acc["host_exclusive"] += max(host - child_host, 0.0)
+            acc["calls"] += 1
         self.iterations.append(per)
-        if not self.call_order:
-            self.call_order = order
+        # union of call orders over all iterations: a module reached only in a later
+        # iteration (data-dependent control flow) must not be dropped from the matrix
+        seen = set(self.call_order)
+        for name in per:  # dicts keep first-call order
+            if name not in seen:
+                seen.add(name)
+                self.call_order.append(name)
         if self._bw_pending:
             bw: dict[str, float] = {}
             for r in self._bw_pending:
@@ -274,7 +276,7 @@ class LayerTimer:
         _, hexc = self.matrix("host_exclusive")
         root_total = inc[:, names.index("(root)")] if "(root)" in names else inc.sum(axis=1)
         for j, n in enumerate(names):
-            calls = self.iterations[0].get(n, {}).get("calls", 0) if self.iterations else 0
+            calls = max((it.get(n, {}).get("calls", 0) for it in self.iterations), default=0)
             share = exc[:, j] / np.maximum(root_total, 1e-12)
             out[n] = {
                 "calls_per_iter": int(calls),

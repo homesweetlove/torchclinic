@@ -6,6 +6,7 @@ from __future__ import annotations
 import html
 import json
 import math
+from collections.abc import Sequence
 from typing import Any
 
 from torchclinic.core.utils import fmt_bytes, fmt_num
@@ -41,7 +42,7 @@ def _e(s: Any) -> str:
     return html.escape(str(s))
 
 
-def _hbar(rows: list[tuple[str, float, float | None, float | None, bool]], unit: str, width: int = 760) -> str:
+def _hbar(rows: Sequence[tuple[str, float, float | None, float | None, bool]], unit: str, width: int = 760) -> str:
     """rows: (label, value, lo, hi, flagged)."""
     if not rows:
         return "<p class='muted'>No data.</p>"
@@ -82,10 +83,14 @@ def _hist(counts: list[float], edges: list[float], title: str, w: int = 270, h: 
 
 
 def _lines(series: dict[str, list[float | None]], title: str, logy: bool = True, w: int = 760, h: int = 220) -> str:
-    series = {k: v for k, v in series.items() if any(x for x in v if x)}
+    def ok(x: float | None) -> bool:
+        # NaN / Inf (e.g. an exploding gradient) cannot be placed on the axis; 0 is valid on a linear axis
+        return x is not None and math.isfinite(x) and (not logy or x > 0)
+
+    series = {k: v for k, v in series.items() if any(ok(x) for x in v)}
     if not series:
         return "<p class='muted'>No data.</p>"
-    vals = [x for v in series.values() for x in v if x and (not logy or x > 0)]
+    vals = [float(x) for v in series.values() for x in v if x is not None and ok(x)]
     f = (lambda x: math.log10(x)) if logy else (lambda x: x)
     lo, hi = f(min(vals)), f(max(vals))
     hi = hi if hi > lo else lo + 1
@@ -95,7 +100,7 @@ def _lines(series: dict[str, list[float | None]], title: str, logy: bool = True,
     for k, (name, v) in enumerate(list(series.items())[:8]):
         pts = []
         for i, x in enumerate(v):
-            if x and (not logy or x > 0):
+            if x is not None and ok(x):
                 px = pl + (w - pl - pr) * i / max(n - 1, 1)
                 py = h - pb - (h - pt - pb) * (f(x) - lo) / (hi - lo)
                 pts.append(f"{px:.1f},{py:.1f}")
@@ -170,7 +175,7 @@ def render_html(result: Any) -> str:
         ver = "<span class='tag weak'>needs verification</span>" if r.get("needs_verification") else ""
         parts.append(
             f"<div class='rec'><h3>#{r['priority']} {_e(r['title'])}</h3>"
-            f"<span class='tag'>{_e(r['category'])}</span> <span class='tag {r['evidence']}'>evidence: {_e(r['evidence'])}</span> "
+            f"<span class='tag'>{_e(r['category'])}</span> <span class='tag {_e(r['evidence'])}'>evidence: {_e(r['evidence'])}</span> "
             f"<span class='tag'>effect: {_e(r['effect_kind'])}</span> <span class='tag'>risk {r['risk']}/3</span> "
             f"<span class='tag'>effort {r['effort']}/3</span> {ver}"
             f"<dl><dt>Problem</dt><dd>{_e(r['problem'])}</dd><dt>Cause</dt><dd>{_e(r['cause'])}</dd>"
@@ -203,7 +208,7 @@ def render_html(result: Any) -> str:
                 f"<td class='n'>{r['share_ci'][0] * 100:.1f}–{r['share_ci'][1] * 100:.1f}%</td><td class='n'>{r['exclusive_ms']:.4f}</td>"
                 f"<td class='n'>{(r.get('host_exclusive_ms') or 0):.4f}</td><td class='n'>{r['cv']:.2f}</td>"
                 f"<td>{tagopen}{_e(r['type'])}</span></td><td class='n'>{expl}</td>"
-                f"<td class='n'>{'' if ai is None else f'{ai:.2f}'}</td><td class='{r['evidence']}'>{_e(r['evidence'])}</td></tr>"
+                f"<td class='n'>{'' if ai is None else f'{ai:.2f}'}</td><td class='{_e(r['evidence'])}'>{_e(r['evidence'])}</td></tr>"
             )
         parts.append("</table></div>")
         pk = d.get("device_peaks") or {}
@@ -299,7 +304,7 @@ def render_html(result: Any) -> str:
         for r in rows[:200]:
             parts.append(
                 f"<tr><td>{_e(r['layer'])}</td><td>{_e(r['type'])}</td><td class='n'>{fmt_num(r['params_own'])}</td>"
-                f"<td>{_e(r['output_shape'])[:60]}</td><td class='n'>{fmt_num(r['flops'])}</td>"
+                f"<td>{_e(str(r['output_shape'])[:60])}</td><td class='n'>{fmt_num(r['flops'])}</td>"
                 f"<td class='n'>{_f4(r['fwd_exclusive_ms_mean'])}</td><td class='n'>{_f4(r['bwd_ms_mean'])}</td></tr>"
             )
         parts.append("</table></div>")

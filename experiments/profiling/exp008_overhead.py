@@ -10,7 +10,7 @@ from typing import Any
 import numpy as np
 import torch
 
-from experiments.common.models import build
+from experiments.common.models import build, model_spec
 from experiments.common.runner import Live, Run, load_config, quick_mode
 from torchclinic import AnalysisConfig, Doctor
 from torchclinic.analyzers.activation import ActivationAnalyzer
@@ -142,19 +142,29 @@ def train_conditions(m: torch.nn.Module, x: Any, warmup: int, iters: int) -> dic
 
 
 def main() -> None:
-    cfg = load_config("exp008_overhead.yaml")
+    import argparse
+
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--config", default="exp008_overhead.yaml")
+    args = ap.parse_args()
+    cfg = load_config(args.config)
     seeds = cfg["seeds"][:1] if quick_mode() else cfg["seeds"]
     cc = cfg["controlled_variables"]
     iters = 20 if quick_mode() else cc["iterations"]
-    with Run("EXP-008", cfg, gpu=DEV.type == "cuda") as run:
-        live = Live(run, total=len(MODELS) * len(seeds))
+    specs = cfg.get("models", MODELS)
+    if quick_mode() and "quick_models" in cfg:
+        specs = cfg["quick_models"]
+    with Run(cfg.get("id", "EXP-008"), cfg, gpu=DEV.type == "cuda") as run:
+        live = Live(run, total=len(specs) * len(seeds))
         rows, misc = [], []
-        for name in MODELS:
+        for spec in specs:
+            name, builder, bkw = model_spec(spec)
+            bs = spec.get("batch", cc["batch"]) if isinstance(spec, dict) else cc["batch"]
             for seed in seeds:
                 torch.manual_seed(seed)
-                m, mk = build(name)
+                m, mk = build(builder, **bkw)
                 m = m.to(DEV)
-                x = mk(cc["batch"], torch.Generator().manual_seed(seed), DEV)
+                x = mk(bs, torch.Generator().manual_seed(seed), DEV)
                 m.eval()
                 mon = ResourceMonitor(interval=0.2).start()
                 res = conditions(m, x, cc["warmup"], iters)
@@ -175,7 +185,7 @@ def main() -> None:
                             "p95_ms": float(np.percentile(r["times"], 95)),
                             "n": len(r["times"]),
                             "overhead_ratio": med / base - 1,
-                            "throughput": cc["batch"] / (med / 1e3),
+                            "throughput": bs / (med / 1e3),
                             "peak_bytes": r.get("peak"),
                             "root_event_ms": r.get("root_event_ms"),
                             "sum_exclusive_over_root": r.get("sum_exclusive_over_root"),

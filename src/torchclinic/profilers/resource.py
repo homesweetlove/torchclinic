@@ -103,6 +103,7 @@ class ResourceMonitor:
             self._stop.wait(self.interval)
 
     def start(self) -> ResourceMonitor:
+        self._stop.clear()  # a monitor can be started again after stop()
         self._thread = threading.Thread(target=self._loop, daemon=True, name="torchclinic-resmon")
         self._thread.start()
         return self

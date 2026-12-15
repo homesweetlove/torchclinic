@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import contextlib
 import copy
+import math
 from collections.abc import Iterator, Mapping, Sequence
 from typing import Any
 
@@ -105,8 +106,13 @@ def shape_of(obj: Any) -> Any:
 
 
 class ModelStateGuard:
-    """Snapshot model mode flags, ``requires_grad`` flags and existing ``.grad``
-    tensors; restore them on exit.  Weights are checked by checksum in tests."""
+    """Snapshot model mode flags, ``requires_grad`` flags, existing ``.grad``
+    tensors and **buffers**; restore them on exit.
+
+    Buffers are restored both when they are mutated in place (e.g. a counter or a
+    cache updated in ``forward`` even in eval mode) and when the module replaces
+    the buffer object.  Weights are not copied (analysis never steps an
+    optimizer on the original model); tests check them by checksum."""
 
     def __init__(self, model: nn.Module) -> None:
         self.model = model
@@ -115,6 +121,10 @@ class ModelStateGuard:
         self.modes = {m: m.training for m in self.model.modules()}
         self.req = {p: p.requires_grad for p in self.model.parameters()}
         self.grads = {p: (None if p.grad is None else p.grad.detach().clone()) for p in self.model.parameters()}
+        self.buffers: list[tuple[nn.Module, str, torch.Tensor | None, torch.Tensor | None]] = []
+        for m in self.model.modules():
+            for name, b in m._buffers.items():
+                self.buffers.append((m, name, b, None if b is None else b.detach().clone()))
         return self
 
     def __exit__(self, *exc: Any) -> None:
@@ -124,6 +134,12 @@ class ModelStateGuard:
             p.requires_grad_(r)
         for p, g in self.grads.items():
             p.grad = g
+        with torch.no_grad():
+            for m, name, obj, saved in self.buffers:
+                if m._buffers.get(name) is not obj:
+                    m._buffers[name] = obj
+                if obj is not None and saved is not None and not torch.equal(obj, saved):
+                    obj.copy_(saved)
 
 
 @contextlib.contextmanager
@@ -170,6 +186,8 @@ def fmt_num(n: float | None) -> str:
     if n is None:
         return "N/A"
     n = float(n)
+    if not math.isfinite(n):
+        return "N/A"
     for unit, div in (("T", 1e12), ("G", 1e9), ("M", 1e6), ("K", 1e3)):
         if abs(n) >= div:
             return f"{n / div:.2f}{unit}"

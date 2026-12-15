@@ -16,6 +16,7 @@ share one physical memory pool: CUDA allocator numbers and process RSS must
 from __future__ import annotations
 
 import contextlib
+from collections.abc import Iterable
 from typing import Any
 
 import numpy as np
@@ -29,7 +30,7 @@ def _q(value: float | None, kind: str, note: str = "") -> dict[str, Any]:
     return {"value": value, "kind": kind if value is not None else "unavailable", "note": note}
 
 
-def _unique_bytes(tensors: list[torch.Tensor]) -> int:
+def _unique_bytes(tensors: Iterable[torch.Tensor]) -> int:
     seen: set[int] = set()
     total = 0
     for t in tensors:
@@ -202,7 +203,7 @@ def batch_scaling(
         return {"available": False, "note": "batch scaling needs CUDA allocator statistics"}
     from torchclinic.profilers.timing import _default_loss
 
-    rows = []
+    rows: list[dict[str, Any]] = []
     for bs in batch_sizes:
         try:
             x = make_inputs(bs)

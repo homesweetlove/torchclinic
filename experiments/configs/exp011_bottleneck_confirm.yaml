@@ -1,0 +1,36 @@
+id: EXP-011
+title: Confirmatory replication of controlled bottleneck detection (v2, pre-registered)
+type: confirmatory (pre-registered in docs/preregistration_v2.md before any data of this split existed)
+research_question: Do the EXP-003 findings (MMBD vs single-metric baselines, type accuracy) replicate on a fresh, larger, differently configured scenario split, under a ground truth that does not count ordinary blocks of shallow uniform networks as bottlenecks?
+hypothesis: >-
+  H1' MMBD flagged-set F1 >= traffic-only, FLOPs-only and params-only F1 (paired bootstrap CI of the difference excludes values below 0).
+  H1'' MMBD top-1 > FLOPs-only and params-only (McNemar, Holm-adjusted p < 0.05).
+  H2' MMBD type accuracy on true injected bottlenecks >= 0.7 (Clopper-Pearson 95% lower bound reported).
+comparison: [mmbd, time_single_iter, time_mean_no_ci, flops_only, params_only, traffic_only, simple_composite_time_flops]
+controlled_variables: {device: cuda, warmup: 10, iterations: 60, tau: 0.10, k: 3}
+ground_truth: >-
+  PRIMARY (relative): block i is a true bottleneck iff its ablation saving s_i >= 0.10 AND s_i >= 2.0 x median_j(s_j) over all
+  blocks of the same network. SECONDARY (absolute, v1 definition): s_i >= 0.10. Sensitivity: factor 1.5 and 3.0.
+  Ablation latency = median over 5 x 60 hook-free runs (v1 used 3). Injected positions/types fixed from the seed before measurement.
+relative_truth_factor: 2.0
+relative_truth_sensitivity: [1.5, 3.0]
+ablation_reps: 5
+data_split: >-
+  confirm split (new, results/raw/EXP-011): seeds 9000-9199, L in {8,12,16,24}, D in {640,1280,2560}, B in {48,192,384},
+  Linear+RMSNorm+SiLU normal blocks (unseen in dev and validation), unseen severities, 0-3 injected blocks.
+  MMBD and all thresholds are the frozen v1 values; no parameter is tuned on this split.
+splits_override:
+  confirm:
+    L: [8, 12, 16, 24]
+    D: [640, 1280, 2560]
+    B: [48, 192, 384]
+    normal: linear_rmsnorm_silu
+    n_injected: [0, 1, 1, 2, 2, 3]
+    sev: {compute: [4, 10], copy: [10, 20], loop: [60, 150], memory: [10, 20], transfer: [4, 10]}
+scenarios: {confirm: 200}
+seed_base: {confirm: 9000}
+statistics: >-
+  scenario-level bootstrap 95% CI (2000 resamples); paired bootstrap of F1 differences; McNemar exact test for top-1 with
+  Holm correction over the 6 baselines; Clopper-Pearson for proportions.
+stop_conditions: another GPU compute process appears (run kept as contended, excluded)
+seed: 0

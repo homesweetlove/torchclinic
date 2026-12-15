@@ -10,6 +10,7 @@ from typing import Any
 
 import numpy as np
 import torch
+import torchvision
 from torch import nn
 from torch.utils.checkpoint import checkpoint
 
@@ -178,9 +179,19 @@ def rec_lookup(recs: list[dict[str, Any]], category: str, contains: str = "") ->
 
 
 def main() -> None:
-    cfg = load_config("exp009_recommendations.yaml")
+    import argparse
+
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--config", default="exp009_recommendations.yaml")
+    args = ap.parse_args()
+    cfg = load_config(args.config)
     seeds = cfg["seeds"][:1] if quick_mode() else cfg["seeds"]
-    with Run("EXP-009", cfg, gpu=DEV.type == "cuda") as run:
+    large = cfg.get("large_models") or {}
+    large_seeds = (large.get("seeds") or [])[: 1 if quick_mode() else None]
+    if quick_mode() and large:
+        # v2 code-path checks use a seed outside the pre-registered seed list
+        seeds, large_seeds = [900000 + seeds[0]], [900000 + large_seeds[0]] if large_seeds else []
+    with Run(cfg.get("id", "EXP-009"), cfg, gpu=DEV.type == "cuda") as run:
         xm, ym = load_tensors("MNIST", True, str(DEV))
         xmt, ymt = load_tensors("MNIST", False, str(DEV))
         xc, yc = load_tensors("CIFAR10", True, str(DEV))
@@ -188,7 +199,7 @@ def main() -> None:
         if quick_mode():
             xm, ym, xc, yc = xm[:4096], ym[:4096], xc[:4096], yc[:4096]
         rows: list[dict[str, Any]] = []
-        live = Live(run, total=len(seeds) * 5)
+        live = Live(run, total=len(seeds) * 5 + len(large_seeds) * 2)
 
         def add(
             seed: int,
@@ -475,6 +486,85 @@ def main() -> None:
                 flagged=str(flagged),
             )
             live.step(force=True, seed=seed, model="copy_transfer", flagged=len(flagged), identical=same)
+
+        # ---------------- v2: larger models (EXP-012); absent from the v1 config
+        for seed in large_seeds:
+            torch.manual_seed(seed)
+            ep = 1 if quick_mode() else int(large.get("resnet50_epochs", 2))
+            rn = train(torchvision.models.resnet50(weights=None, num_classes=10).to(DEV), xc, yc, ep, 0.05, seed)
+            d0 = digest(rn)
+            acc0 = accuracy(rn, xct, yct)
+            bsz = int(large.get("resnet50_batch", 128))
+            xb = xct[:bsz]
+            # trials must run: the precision / layout / batch recommendations are built from them (as for the v1 CNN)
+            res = Doctor(rn, AnalysisConfig(warmup=10, iterations=50), name="resnet50").analyze(xb)
+            recs = res["recommendations"]
+            run.write_json(f"recs_resnet50_s{seed}.json", recs)
+            base_lat = lat(rn, xb)
+            for dt, lab in ((torch.bfloat16, "bf16"), (torch.float16, "fp16")):
+                add(
+                    seed,
+                    "resnet50",
+                    f"amp_{lab}",
+                    rec_lookup(recs, "precision"),
+                    "latency_ms",
+                    base_lat,
+                    lat(AC(rn, dt), xb),
+                    acc0,
+                    accuracy(rn, xct, yct, dt),
+                )
+            cl = copy.deepcopy(rn).to(memory_format=torch.channels_last)
+            add(
+                seed,
+                "resnet50",
+                "channels_last",
+                rec_lookup(recs, "layout"),
+                "latency_ms",
+                base_lat,
+                lat(cl, xb.contiguous(memory_format=torch.channels_last)),
+                acc0,
+                accuracy(cl, xct.contiguous(memory_format=torch.channels_last), yct),
+            )
+            del cl
+            add(
+                seed,
+                "resnet50",
+                "batch_x4",
+                rec_lookup(recs, "batch", "throughput"),
+                "throughput",
+                bsz / base_lat,
+                4 * bsz / lat(rn, xct[: 4 * bsz]),
+                higher_better=True,
+            )
+            assert digest(rn) == d0, "original ResNet-50 modified"
+            live.step(force=True, seed=seed, model="resnet50", acc=acc0)
+            del rn
+
+            tr = TinyTransformer(d=768, heads=12, layers=12, max_len=512).to(DEV)
+            seq = 32 if quick_mode() else int(large.get("transformer_seq", 512))
+            tb = 2 if quick_mode() else int(large.get("transformer_batch", 16))
+            tok = torch.randint(0, 1000, (tb, seq), generator=torch.Generator().manual_seed(seed))
+            tok = tok.to(DEV)
+            res = Doctor(tr, AnalysisConfig(warmup=5, iterations=20), name="transformer_base").analyze(tok, trials=False)
+            recs = res["recommendations"]
+            run.write_json(f"recs_transformer_base_s{seed}.json", recs)
+            t0, p0 = train_step_cost(copy.deepcopy(tr), tok)
+            t1, p1 = train_step_cost(checkpointed_transformer(tr), tok)
+            add(
+                seed,
+                "transformer_base",
+                "activation_checkpointing",
+                rec_lookup(recs, "memory", "activations"),
+                "train_peak_bytes",
+                p0,
+                p1,
+                train_ms_before=t0,
+                train_ms_after=t1,
+            )
+            live.step(force=True, seed=seed, model="transformer_base", peak_before=p0, peak_after=p1)
+            del tr
+            if DEV.type == "cuda":
+                torch.cuda.empty_cache()
         run.write_csv("metrics.csv", rows)
 
 

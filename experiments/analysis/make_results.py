@@ -80,8 +80,10 @@ def run_dir(exp: str, tag: str = "") -> Path | None:
 
 
 # ------------------------------------------------------------------ sections
-def exp001() -> None:
-    r = run_dir("EXP-001")
+def exp001(
+    exp: str = "EXP-001", pre: str = "exp001", layer_models: tuple[str, ...] = ("resnet18", "transformer", "unet")
+) -> None:
+    r = run_dir(exp)
     if not r:
         return
     d = pd.read_csv(r / "metrics.csv")
@@ -99,25 +101,26 @@ def exp001() -> None:
         train_peak_MiB=("train_peak_bytes", lambda s: s.mean() / 2**20),
         inference_activation_MiB=("inference_activation_peak_bytes", lambda s: s.mean() / 2**20),
         train_above_base_MiB=("train_peak_above_base_bytes", lambda s: s.mean() / 2**20),
+        latency_cv_across_seeds=("latency_p50_ms", lambda s: s.std() / s.mean()),
         flops_identical_across_seeds=("flops", lambda s: s.nunique() == 1),
         seeds=("seed", "count"),
     ).reset_index()
-    table(t, "exp001_baseline_models")
-    d.to_csv(PROC / "exp001_metrics.csv", index=False)
+    table(t, f"{pre}_baseline_models")
+    d.to_csv(PROC / f"{pre}_metrics.csv", index=False)
     fig, ax = plt.subplots(1, 3, figsize=(11, 3.2))
     ax[0].bar(t.model, t.latency_p50_ms, yerr=t.latency_p50_ci, capsize=3)
-    ax[0].set_ylabel("forward latency p50 [ms] (batch 32)")
+    ax[0].set_ylabel("forward latency p50 [ms]")
     ax[1].bar(t.model, t.train_above_base_MiB, alpha=0.5, label="fwd+bwd above base")
     ax[1].bar(t.model, t.inference_activation_MiB, label="inference activations")
-    ax[1].set_ylabel("model-attributable peak [MiB] (batch 32)")
+    ax[1].set_ylabel("model-attributable peak [MiB]")
     ax[1].legend()
     ax[2].bar(t.model, t.macs / 1e9)
-    ax[2].set_ylabel("MACs [G] (batch 32)")
+    ax[2].set_ylabel("MACs [G] per batch")
     for a in ax:
         a.tick_params(axis="x", rotation=45)
-    save(fig, "exp001_models_latency_memory_macs")
+    save(fig, f"{pre}_models_latency_memory_macs")
     lm = pd.read_csv(r / "layer_metrics.csv")
-    for model in ("resnet18", "transformer", "unet"):
+    for model in layer_models:
         x = (
             lm[(lm.model == model)]
             .groupby("layer")
@@ -133,19 +136,19 @@ def exp001() -> None:
             ax[1].set_xlabel("saved activation memory [MiB]")
             ax[1].set_yticklabels([])
             fig.suptitle(f"{model}: top layers by exclusive time")
-            save(fig, f"exp001_layers_{model}")
+            save(fig, f"{pre}_layers_{model}")
     gm = pd.read_csv(r / "gradient_metrics.csv")
     fig, ax = plt.subplots(figsize=(7, 3))
     data = [np.log10(gm[gm.model == m].grad_norm_median.clip(lower=1e-12)) for m in t.model]
     ax.boxplot(data, tick_labels=list(t.model))
     ax.set_ylabel("log10 median grad-norm per parameter")
     ax.tick_params(axis="x", rotation=45)
-    save(fig, "exp001_gradient_distribution")
+    save(fig, f"{pre}_gradient_distribution")
     act = d[["model", "act_mean_sparsity", "removable_units"]].groupby("model").mean().reset_index()
-    table(act, "exp001_activation_summary")
+    table(act, f"{pre}_activation_summary")
     u = pd.read_csv(r / "unsupported_ops.csv") if (r / "unsupported_ops.csv").stat().st_size > 10 else pd.DataFrame()
     if len(u):
-        table(u.groupby(["model", "op"])["count"].first().reset_index(), "exp001_unsupported_flop_ops")
+        table(u.groupby(["model", "op"])["count"].first().reset_index(), f"{pre}_unsupported_flop_ops")
 
 
 def exp002() -> None:
@@ -226,6 +229,12 @@ def exp003_006_007() -> None:
             ax.set_ylabel("fraction truly bottleneck")
             ax.set_title(f"DCE reliability (ECE={cal['ece']:.3f})")
             save(fig, "exp006_dce_reliability")
+        if (r6 / "mcnemar_top1.csv").exists():
+            from experiments.common.evalbn import holm
+
+            mc = pd.read_csv(r6 / "mcnemar_top1.csv")
+            mc["p_holm"] = holm(mc.p_value.tolist())
+            table(mc, "exp006_mcnemar_top1")
         for f, n in (("cea_vs_baselines.csv", "exp006_cea_vs_baselines"), ("opr_vs_baselines.csv", "exp006_opr_vs_baselines")):
             if (r6 / f).exists() and (r6 / f).stat().st_size > 5:
                 table(pd.read_csv(r6 / f), n)
@@ -373,8 +382,8 @@ def exp005() -> None:
     save(fig, "exp005_detection_by_scenario")
 
 
-def exp008() -> None:
-    r = run_dir("EXP-008")
+def exp008(exp: str = "EXP-008", pre: str = "exp008") -> None:
+    r = run_dir(exp)
     if not r:
         return
     d = pd.read_csv(r / "metrics.csv")
@@ -389,15 +398,15 @@ def exp008() -> None:
         )
         .reset_index()
     )
-    table(t, "exp008_overhead")
-    table(pd.read_csv(r / "analysis_cost.csv").groupby("model").mean(numeric_only=True).reset_index(), "exp008_analysis_cost")
+    table(t, f"{pre}_overhead")
+    table(pd.read_csv(r / "analysis_cost.csv").groupby("model").mean(numeric_only=True).reset_index(), f"{pre}_analysis_cost")
     p = t[~t.condition.isin(["none", "train_none"])].pivot(index="model", columns="condition", values="overhead")
     fig, ax = plt.subplots(figsize=(9, 3.4))
     p.plot.bar(ax=ax)
     ax.set_yscale("symlog", linthresh=0.1)
     ax.set_ylabel("relative overhead vs uninstrumented")
     ax.legend(fontsize=7, ncol=2)
-    save(fig, "exp008_overhead")
+    save(fig, f"{pre}_overhead")
 
 
 def exp009() -> None:

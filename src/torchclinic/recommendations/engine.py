@@ -254,7 +254,9 @@ def build_recommendations(r: dict[str, Any]) -> list[dict[str, Any]]:
             )
         )
     bs = mem.get("batch_scaling", {}) or {}
-    if bs.get("fit") and bs["fit"].get("est_max_batch_in_free_memory"):
+    est_max = (bs.get("fit") or {}).get("est_max_batch_in_free_memory")
+    # only a headroom finding when the estimate exceeds the analysed batch (it is negative under memory pressure)
+    if est_max is not None and est_max > (r.get("batch_size") or 0):
         recs.append(
             _rec(
                 "batch",
@@ -416,11 +418,22 @@ def build_recommendations(r: dict[str, Any]) -> list[dict[str, Any]]:
         )
     if counts.get("explosion") or counts.get("large_update"):
         gn = [v for vals in st.get("grad_norms", {}).values() for v in vals if v]
+        n_adaptive = sum((counts.get(k) or {}).get("adaptive", 0) for k in ("explosion", "large_update"))
+        n_fixed = sum((counts.get(k) or {}).get("fixed", 0) for k in ("explosion", "large_update"))
+        if n_adaptive and n_fixed:
+            problem = "Gradient norms or update ratios jumped above their robust baseline and exceeded fixed thresholds."
+        elif n_adaptive:
+            problem = "Gradient norms or update ratios jumped above their robust baseline."
+        else:
+            problem = (
+                "Gradient norm or update ratio exceeded a fixed threshold (the adaptive detector did not fire; "
+                "fixed thresholds also fire on some normal runs)."
+            )
         recs.append(
             _rec(
                 "stability",
                 "Gradient explosion / oversized updates",
-                "Gradient norms or update ratios jumped above their robust baseline.",
+                problem,
                 "Learning rate too high, missing normalisation or unstable loss.",
                 {"events": {k: counts.get(k) for k in ("explosion", "large_update", "layer_anomaly")}},
                 "Apply gradient clipping (torch.nn.utils.clip_grad_norm_) and/or lower the learning rate; use LR warm-up.",
