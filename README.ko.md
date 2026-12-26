@@ -2,6 +2,8 @@
 
 [English](README.md)
 
+[ResNet-18 CPU 실행 보고서 보기](https://homesweetlove.github.io/torchclinic.html) · [예제 코드](examples/quickstart.py)
+
 TorchClinic는 PyTorch 모델을 측정해서 진단하는 라이브러리입니다.
 
 시간과 메모리가 **어디에** 쓰이는지, **왜** 그런지, 그 판단을 얼마나 믿을 수
@@ -60,6 +62,14 @@ pip install -e ".[dev]"          # 테스트, 린트, 빌드
 Python 3.10 이상, PyTorch 2.2 이상이 필요합니다. CUDA는 없어도 되며, CPU에서는 host 타이머로 측정합니다.
 
 직접 만든 모델만 분석한다면 `python -m pip install -e .`로 핵심 패키지만 설치해도 됩니다.
+
+### GPU 환경에서 CUDA 검사
+
+개발 의존성과 CUDA용 PyTorch가 설치된 환경에서 저장소 루트로 이동해 실행하세요. 전체 진단, LSTM 역전파, 장치 간 전송을 검사합니다. CUDA를 사용할 수 없으면 오류로 종료합니다.
+
+```sh
+python -m pytest -q -m cuda --require-cuda
+```
 
 ## 사용 예
 

@@ -23,6 +23,16 @@ jobs:
           # Local installs may omit these optional imports, but CI must exercise them.
           python -c "from experiments.common import evalbn, models"
           python -m pytest -q -rs
+      - name: Verify GPU test selection and reject false success on a CPU runner
+        run: |
+          python -m pytest -q --collect-only -m cuda | tee selected.txt
+          grep -q '::test_cuda_end_to_end' selected.txt
+          grep -q '::test_lstm_eval_mode_backward_stages_cuda' selected.txt
+          grep -q '::test_cross_device_transfer_detected' selected.txt
+          status=0
+          python -m pytest -q -m cuda --require-cuda > cuda-check.txt 2>&1 || status=$?
+          test "$status" -eq 4
+          grep -q "CUDA was required" cuda-check.txt
       - run: python -m build
       - name: Check the documented CPU example
         if: matrix.python == '3.12'

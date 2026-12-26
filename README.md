@@ -2,6 +2,8 @@
 
 [한국어](README.ko.md)
 
+[Open the ResNet-18 CPU report](https://homesweetlove.github.io/torchclinic.html) · [Example source](examples/quickstart.py)
+
 TorchClinic runs measurement-based diagnostics on PyTorch models.
 
 It tells you **where** time and memory go, **why**, how sure it is, and
@@ -66,6 +68,14 @@ Requirements: Python ≥ 3.10 and PyTorch ≥ 2.2. CUDA is optional; on CPU,
 host timers are used.
 
 For models that do not use torchvision, the minimal install is `python -m pip install -e .`.
+
+### Verify CUDA on a GPU host
+
+With the development dependencies and CUDA-enabled PyTorch installed, run the following from the repository root. This checks end-to-end diagnosis, LSTM backward stages and device transfers. The command reports an error when CUDA is unavailable.
+
+```sh
+python -m pytest -q -m cuda --require-cuda
+```
 
 ## Quick start
 

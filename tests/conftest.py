@@ -3,7 +3,20 @@ import torch
 from torch import nn
 
 CUDA = torch.cuda.is_available()
-cuda_only = pytest.mark.skipif(not CUDA, reason="CUDA not available")
+
+
+def cuda_only(test):
+    marked = pytest.mark.cuda(test)
+    return pytest.mark.skipif(not CUDA, reason="CUDA not available")(marked)
+
+
+def pytest_addoption(parser):
+    parser.addoption("--require-cuda", action="store_true", help="Fail before collection when CUDA is unavailable")
+
+
+def pytest_configure(config):
+    if config.getoption("--require-cuda") and not CUDA:
+        raise pytest.UsageError("CUDA was required but torch.cuda.is_available() returned False")
 
 
 class Block(nn.Module):
