@@ -15,10 +15,14 @@ jobs:
         with:
           python-version: ${{ matrix.python }}
       - run: pip install torch torchvision --index-url https://download.pytorch.org/whl/cpu
-      - run: pip install -e ".[dev,monitor,examples]"
+      - run: python -m pip install -e ".[dev,monitor,examples,experiments]"
       - run: ruff check src tests experiments examples
       - run: ruff format --check src tests experiments examples
-      - run: pytest -q
+      - name: Run CPU tests including experiment helpers
+        run: |
+          # Local installs may omit these optional imports, but CI must exercise them.
+          python -c "from experiments.common import evalbn, models"
+          python -m pytest -q -rs
       - run: python -m build
       - name: Check the documented CPU example
         if: matrix.python == '3.12'
