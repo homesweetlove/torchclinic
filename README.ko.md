@@ -8,7 +8,7 @@ TorchClinic는 PyTorch 모델을 측정해서 진단하는 라이브러리입니
 있는지, **다음에 무엇을 해 볼지** 알려 줍니다. 모든 진단에는 근거 수준이
 붙고, 근거가 부족한 항목에는 *검증 필요* 표시가 붙습니다.
 
-> **상태: 0.1.0 (공개 전)**
+> **[v0.1.0 · 첫 공개 버전](https://github.com/homesweetlove/torchclinic/releases/tag/v0.1.0)**
 >
 > 개발 당시 이름은 *ModelDoctor*였습니다. 실험(EXP-000~EXP-017)은 NVIDIA GB10
 > (통합 메모리) 한 대에서 세 차례에 걸쳐 실행했고, 2·3차는 코드를 고정한 뒤
@@ -23,6 +23,10 @@ TorchClinic는 PyTorch 모델을 측정해서 진단하는 라이브러리입니
 > * 알려진 약점: 고정 10% 기준 때문에 블록 수가 적은 모델에서 정상 블록을 병목으로 잡습니다. hook을 붙이면 PyTorch Transformer의 융합 경로가 꺼져 그 경로는 측정하지 못합니다. 활성화 hook은 1.9~6.4배 느려집니다.
 >
 > 다른 하드웨어에서는 검증하지 않았습니다.
+
+![EXP-011 병목 탐지 방법별 비교](results/figures/exp011_mmbd_vs_baselines.png)
+
+[실험 조건과 한계](docs/technical_report.md) · [결과 그림 모음](results/figures/)
 
 ## 측정 항목
 
@@ -48,14 +52,24 @@ TorchClinic는 PyTorch 모델을 측정해서 진단하는 라이브러리입니
 
 ```bash
 git clone https://github.com/homesweetlove/torchclinic.git && cd torchclinic   # 먼저 저장소를 받습니다
-pip install -e .                 # 핵심: torch, numpy
+python -m pip install -e ".[examples]"  # 아래 ResNet-18 예제와 CLI용 torchvision 포함
 pip install -e ".[monitor]"      # psutil / NVML 자원 샘플링
 pip install -e ".[dev]"          # 테스트, 린트, 빌드
 ```
 
 Python 3.10 이상, PyTorch 2.2 이상이 필요합니다. CUDA는 없어도 되며, CPU에서는 host 타이머로 측정합니다.
 
+직접 만든 모델만 분석한다면 `python -m pip install -e .`로 핵심 패키지만 설치해도 됩니다.
+
 ## 사용 예
+
+아래 명령으로 CPU에서 실행한 뒤 `reports/resnet18/report.html`을 브라우저로 여세요. [CI](https://github.com/homesweetlove/torchclinic/actions/workflows/ci.yml)의 `resnet18-cpu-example`에도 예시 보고서가 포함됩니다. 무작위 가중치와 입력을 사용하므로 실행 환경에 따라 측정값이 달라집니다.
+
+```bash
+python examples/quickstart.py --device cpu --out reports/resnet18
+```
+
+### Python에서 사용하기
 
 ```python
 import torch, torchvision
@@ -114,7 +128,16 @@ torchclinic env
 [v0.1.0 릴리스](https://github.com/homesweetlove/torchclinic/releases/tag/v0.1.0)에
 `torchclinic-rawdata-20261215.tar.gz`로 첨부되어 있습니다. 압축을 저장소 최상위에서
 `tar xzf torchclinic-rawdata-20261215.tar.gz --strip-components=1`로 푼 다음,
-위 세 분석 스크립트를 실행하면 결과표를 다시 만들 수 있습니다. 원본 파일의 서버 경로와 계정명은
+다음 명령으로 결과표를 다시 만들 수 있습니다.
+
+```bash
+python -m pip install -e ".[experiments]"
+python -m experiments.analysis.make_results
+python -m experiments.analysis.make_results_v2
+python -m experiments.analysis.make_results_v3
+```
+
+원본 파일의 서버 경로와 계정명은
 가려져 있으며, 자세한 내용은 압축 안의 `DATA_README.md`에 있습니다.
 
 ## 라이선스

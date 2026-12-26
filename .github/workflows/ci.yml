@@ -1,19 +1,36 @@
 name: ci
 on: [push, pull_request]
+permissions:
+  contents: read
 jobs:
   cpu:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
     strategy:
       matrix:
         python: ["3.10", "3.12"]
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: ${{ matrix.python }}
       - run: pip install torch torchvision --index-url https://download.pytorch.org/whl/cpu
-      - run: pip install -e ".[dev,monitor]"
+      - run: pip install -e ".[dev,monitor,examples]"
       - run: ruff check src tests experiments examples
       - run: ruff format --check src tests experiments examples
       - run: pytest -q
       - run: python -m build
+      - name: Check the documented CPU example
+        if: matrix.python == '3.12'
+        env:
+          OMP_NUM_THREADS: "2"
+        run: |
+          python examples/quickstart.py --device cpu --out reports/resnet18
+          for format in json csv html; do test -s "reports/resnet18/report.$format"; done
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: matrix.python == '3.12'
+        with:
+          name: resnet18-cpu-example
+          path: reports/resnet18/report.*
+          if-no-files-found: error
+          retention-days: 14

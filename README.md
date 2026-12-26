@@ -8,7 +8,7 @@ It tells you **where** time and memory go, **why**, how sure it is, and
 **what to try next**. Every finding states its evidence level, and anything
 not backed by enough evidence is labelled *needs verification*.
 
-> **Status: 0.1.0, pre-release.** Formerly developed as *ModelDoctor*. Three
+> **[v0.1.0 · First public release](https://github.com/homesweetlove/torchclinic/releases/tag/v0.1.0)**. Formerly developed as *ModelDoctor*. Three
 > rounds of experiments (EXP-000 to EXP-017) were run on one NVIDIA GB10
 > (unified memory); rounds 2 and 3 were pre-registered with frozen code. All
 > results, including the hypotheses that were **not** supported, are in
@@ -27,6 +27,10 @@ not backed by enough evidence is labelled *needs verification*.
 > * Known weak spots: a fixed 10 % threshold over-flags blocks in small networks;
 >   hooks disable PyTorch's fused Transformer path, so that path is not profiled;
 >   activation hooks cost 1.9–6.4x. Results on other hardware are not validated.
+
+![Bottleneck detection methods compared in EXP-011](results/figures/exp011_mmbd_vs_baselines.png)
+
+[Protocol and limitations](docs/technical_report.md) · [All figures](results/figures/)
 
 ## What it measures
 
@@ -53,7 +57,7 @@ The four analysis algorithms are documented in
 
 ```bash
 git clone https://github.com/homesweetlove/torchclinic.git && cd torchclinic   # clone first
-pip install -e .                 # core: torch, numpy
+python -m pip install -e ".[examples]"  # includes torchvision for the ResNet-18 example and CLI
 pip install -e ".[monitor]"      # + psutil / NVML resource sampling
 pip install -e ".[dev]"          # + tests, lint, build
 ```
@@ -61,7 +65,17 @@ pip install -e ".[dev]"          # + tests, lint, build
 Requirements: Python ≥ 3.10 and PyTorch ≥ 2.2. CUDA is optional; on CPU,
 host timers are used.
 
+For models that do not use torchvision, the minimal install is `python -m pip install -e .`.
+
 ## Quick start
+
+Run the CPU example and open `reports/resnet18/report.html` in a browser. The `resnet18-cpu-example` artifact in [CI](https://github.com/homesweetlove/torchclinic/actions/workflows/ci.yml) contains the same report formats. This example uses random weights and inputs. Timings depend on the host.
+
+```bash
+python examples/quickstart.py --device cpu --out reports/resnet18
+```
+
+### Python API
 
 ```python
 import torch, torchvision
@@ -131,6 +145,7 @@ The raw measurements of all experiments (EXP-000 to EXP-017, 42 MB, CC BY 4.0) a
 [v0.1.0 release](https://github.com/homesweetlove/torchclinic/releases/tag/v0.1.0) as
 `torchclinic-rawdata-20261215.tar.gz`. To rebuild every table from them:
 ```bash
+python -m pip install -e ".[experiments]"
 tar xzf torchclinic-rawdata-20261215.tar.gz --strip-components=1
 python -m experiments.analysis.make_results
 python -m experiments.analysis.make_results_v2
