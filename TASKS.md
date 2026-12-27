@@ -2,7 +2,7 @@
 - [x] 0 Inventory main, preserve experiment history, freeze evaluation protocol.
 - [x] 1 Public Python API and backward-compatible exports.
 - [x] 2 Guard state and qualify alerts without rewriting MMBD.
-- [ ] 3 Save CPU measurements and paired comparison.
+- [x] 3 Save CPU measurements and paired comparison.
 - [ ] 4 Render offline HTML in Chromium and verify interaction.
 - [ ] 5 Build, validate both distributions and prepare gated publishing.
 - [ ] 6 Bilingual onboarding, community files and static site.
