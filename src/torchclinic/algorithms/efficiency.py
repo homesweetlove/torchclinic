@@ -63,7 +63,7 @@ def analyze_efficiency(
                 prods += pred.get(p, []) + [p]
             else:
                 prods.append(p)
-        cost_ms = sum(t(p) for p in prods) + sum(t(c) for c in consumers) + t(name)
+        cost_ms = sum(t(module) for module in dict.fromkeys([*prods, name, *consumers]))
         saving = r * cost_ms
         stab = a.get("fold_stability")
         n = a.get("batches", 0)

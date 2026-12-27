@@ -4,23 +4,35 @@ repeated hook-free runs) and, where relevant, numerical deviation of outputs."""
 
 from __future__ import annotations
 
-import contextlib
+import math
 from typing import Any
 
 import torch
 from torch import nn
 
-from torchclinic.core.utils import call_model, move_to, safe_deepcopy, tensors_in
+from torchclinic.core.utils import call_model, safe_deepcopy, tensors_in
 from torchclinic.profilers.timing import measure_latency
 
 
 def _rel_err(a: Any, b: Any) -> float | None:
-    ta = [t for t in tensors_in(a) if t.is_floating_point()]
-    tb = [t for t in tensors_in(b) if t.is_floating_point()]
-    if not ta or len(ta) != len(tb):
+    left, right = list(tensors_in(a)), list(tensors_in(b))
+    if len(left) != len(right):
+        return None
+    ta, tb = [], []
+    for x, y in zip(left, right):
+        if x.shape != y.shape or x.is_floating_point() != y.is_floating_point():
+            return None
+        if x.is_floating_point():
+            ta.append(x)
+            tb.append(y)
+        elif x.dtype != y.dtype or not torch.equal(x, y):
+            return None
+    if not ta:
         return None
     num = sum(float((x.float() - y.float()).norm()) ** 2 for x, y in zip(ta, tb)) ** 0.5
     den = sum(float(x.float().norm()) ** 2 for x in ta) ** 0.5
+    if not math.isfinite(num) or not math.isfinite(den):
+        return None
     return num / max(den, 1e-30)
 
 
@@ -48,7 +60,31 @@ def run_trials(
     with torch.inference_mode():
         ref = call_model(clone, inputs)
     base = measure_latency(clone, inputs, device, warmup, iterations)
-    res["baseline_fp32"] = {"p50_ms": base["p50"], "mean_ms": base["mean"], "kind": "measured"}
+    if not math.isfinite(base["p50"]) or base["p50"] <= 0:
+        raise RuntimeError("Cannot compare trials with an invalid baseline latency")
+    # Keep the historical key even for models with mixed or non-FP32 weights.
+    res["baseline_fp32"] = {
+        "p50_ms": base["p50"],
+        "mean_ms": base["mean"],
+        "kind": "measured",
+        "parameter_dtypes": sorted({str(p.dtype) for p in clone.parameters()}),
+    }
+
+    def compare(key: str, candidate: nn.Module, sample: Any) -> None:
+        try:
+            with torch.inference_mode():
+                out = call_model(candidate, sample)
+                error = _rel_err(ref, out)
+                del out
+            latency = measure_latency(candidate, sample, device, warmup, iterations)["p50"]
+            if not math.isfinite(latency) or latency <= 0:
+                raise ValueError("Trial latency below timer resolution")
+            res[key] = {"p50_ms": latency, "speedup": base["p50"] / latency, "output_rel_err": error, "kind": "measured"}
+        except (torch.cuda.OutOfMemoryError, MemoryError):
+            raise
+        except Exception as exc:
+            res[key] = {"error": str(exc)[:200]}
+
     dtypes = []
     if device.type == "cuda":
         dtypes = [("bf16", torch.bfloat16)] if torch.cuda.is_bf16_supported() else []
@@ -56,34 +92,27 @@ def run_trials(
     else:
         dtypes = [("bf16", torch.bfloat16)]
     for label, dt in dtypes:
-        try:
-            m = _Autocast(clone, device.type, dt)
-            with torch.inference_mode():
-                out = call_model(m, inputs)
-            lat = measure_latency(m, inputs, device, warmup, iterations)
-            res[f"amp_{label}"] = {
-                "p50_ms": lat["p50"],
-                "speedup": base["p50"] / lat["p50"],
-                "output_rel_err": _rel_err(ref, out),
-                "kind": "measured",
-            }
-        except Exception as exc:
-            res[f"amp_{label}"] = {"error": str(exc)[:200]}
+        compare(f"amp_{label}", _Autocast(clone, device.type, dt), inputs)
     has_conv = any(isinstance(m, nn.Conv2d) for m in clone.modules())
-    x0 = next(iter(tensors_in(inputs)), None)
-    if has_conv and device.type == "cuda" and x0 is not None and x0.dim() == 4:
-        with contextlib.suppress(Exception):
+    if has_conv and device.type == "cuda" and isinstance(inputs, torch.Tensor) and inputs.dim() == 4:
+        try:
             cl = safe_deepcopy(clone).to(memory_format=torch.channels_last)
-            xi = move_to(inputs, device)
-            xi = xi.contiguous(memory_format=torch.channels_last) if isinstance(xi, torch.Tensor) else xi
-            lat = measure_latency(cl, xi, device, warmup, iterations)
-            res["channels_last"] = {"p50_ms": lat["p50"], "speedup": base["p50"] / lat["p50"], "kind": "measured"}
-            m = _Autocast(cl, "cuda", torch.bfloat16 if torch.cuda.is_bf16_supported() else torch.float16)
-            lat = measure_latency(m, xi, device, warmup, iterations)
-            res["channels_last_amp"] = {"p50_ms": lat["p50"], "speedup": base["p50"] / lat["p50"], "kind": "measured"}
+            xi = inputs.contiguous(memory_format=torch.channels_last)
+            compare("channels_last", cl, xi)
+            dtype = torch.bfloat16 if torch.cuda.is_bf16_supported() else torch.float16
+            compare("channels_last_amp", _Autocast(cl, "cuda", dtype), xi)
+            del cl, xi
+        except (torch.cuda.OutOfMemoryError, MemoryError):
+            raise
+        except Exception as exc:
+            res["channels_last"] = {"error": str(exc)[:200]}
+    ref = None
     if make_inputs is not None and batch:
         try:
             x2 = make_inputs(batch * 2)
+            first = next(tensors_in(x2), None)
+            if first is None or not first.ndim or first.shape[0] != batch * 2:
+                raise ValueError("Cannot verify the doubled batch dimension")
             lat2 = measure_latency(clone, x2, device, warmup, iterations)
             tp1 = batch / (base["p50"] / 1e3)
             tp2 = 2 * batch / (lat2["p50"] / 1e3)
@@ -95,9 +124,9 @@ def run_trials(
                 "throughput_x2": tp2,
                 "kind": "measured",
             }
+        except (torch.cuda.OutOfMemoryError, MemoryError):
+            raise
         except Exception as exc:
             res["batch_x2"] = {"error": str(exc)[:200]}
     del clone
-    if device.type == "cuda":
-        torch.cuda.empty_cache()
     return res

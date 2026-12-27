@@ -109,7 +109,9 @@ def build_recommendations(r: dict[str, Any]) -> list[dict[str, Any]]:
                     "transfer": "cross-device copies inside forward",
                     "copy": "same-device materialising copies dominate its traffic",
                     "overhead": f"only {expl * 100 if expl else 0:.0f}% of its time is explained by FLOPs/bytes",
-                    "unknown": "operator census unavailable",
+                    "unknown": "varying module call counts"
+                    if row.get("dynamic_calls")
+                    else "insufficient operator or device evidence",
                 }.get(typ, ""),
                 {
                     "exclusive_ms": row["exclusive_ms"],
@@ -131,11 +133,17 @@ def build_recommendations(r: dict[str, Any]) -> list[dict[str, Any]]:
                 [row["layer"]],
             )
         )
+
     # 2. mixed precision (measured trial) ---------------------------------------------------
+    def comparable(trial: dict[str, Any]) -> bool:
+        # A speed ratio alone says nothing about numerical agreement.
+        error = trial.get("output_rel_err")
+        return error is not None and 0 <= error < 1e-2
+
     best = None
     for key in ("amp_bf16", "amp_fp16", "channels_last_amp"):
         t = trials.get(key)
-        if t and "speedup" in t and (best is None or t["speedup"] > best[1]["speedup"]):
+        if t and comparable(t) and "speedup" in t and (best is None or t["speedup"] > best[1]["speedup"]):
             best = (key, t)
     if best and best[1]["speedup"] > 1.1:
         key, t = best
@@ -144,10 +152,10 @@ def build_recommendations(r: dict[str, Any]) -> list[dict[str, Any]]:
             _rec(
                 "precision",
                 f"Mixed precision ({key.replace('amp_', '')}) speeds up inference {t['speedup']:.2f}x",
-                "Model runs in fp32.",
-                "fp32 does not use reduced-precision tensor-core paths.",
-                {"fp32_p50_ms": trials["baseline_fp32"]["p50_ms"], "trial_p50_ms": t["p50_ms"], "output_rel_err": err},
-                "Wrap inference/training in torch.autocast (bf16 preferred where supported; fp16 needs GradScaler for training).",
+                "The original inference path was slower on this batch.",
+                "Autocast may change kernel selection and memory traffic.",
+                {"baseline_p50_ms": trials["baseline_fp32"]["p50_ms"], "trial_p50_ms": t["p50_ms"], "output_rel_err": err},
+                "Repeat the inference trial on representative batches. Verify task quality before adopting autocast.",
                 f"Measured {t['speedup']:.2f}x speed-up on a model copy (inference, this input).",
                 1 - 1 / t["speedup"],
                 "measured",
@@ -156,26 +164,28 @@ def build_recommendations(r: dict[str, Any]) -> list[dict[str, Any]]:
                 else "Validate task accuracy.",
                 1 if (err is not None and err < 1e-2) else 2,
                 1,
-                "strong" if err is not None else "moderate",
+                "moderate",
+                needs_verification=True,
             )
         )
     cl = trials.get("channels_last")
-    if cl and cl.get("speedup", 0) > 1.1:
+    if cl and comparable(cl) and cl.get("speedup", 0) > 1.1:
         recs.append(
             _rec(
                 "layout",
                 f"channels_last memory format: {cl['speedup']:.2f}x",
-                "Convolution inputs use NCHW layout.",
+                "The channels-last trial ran faster on this input.",
                 "cuDNN kernels are often faster in NHWC.",
                 {"trial_p50_ms": cl["p50_ms"]},
                 "model.to(memory_format=torch.channels_last) and convert inputs.",
                 f"Measured {cl['speedup']:.2f}x on a model copy.",
                 1 - 1 / cl["speedup"],
                 "measured",
-                "None numerically; extra conversions if other ops expect NCHW.",
+                "Verify task accuracy and include input conversion costs when benchmarking.",
                 1,
                 1,
-                "strong",
+                "moderate",
+                needs_verification=True,
             )
         )
     bx = trials.get("batch_x2")
@@ -184,17 +194,18 @@ def build_recommendations(r: dict[str, Any]) -> list[dict[str, Any]]:
             _rec(
                 "batch",
                 f"Larger batch raises throughput {bx['throughput_gain']:.2f}x",
-                "The device is under-utilised at the current batch size.",
-                "Fixed per-launch overhead dominates at small batch.",
+                "The smaller batch processed fewer samples per second.",
+                "Batching may amortize per-call overhead.",
                 {"throughput_base": bx["throughput_base"], "throughput_x2": bx["throughput_x2"]},
                 f"Increase batch size (tested {bx['batch']}) if latency per request allows.",
                 f"Measured {bx['throughput_gain']:.2f}x samples/s with doubled batch.",
                 1 - 1 / bx["throughput_gain"],
                 "measured",
-                "Higher per-batch latency and memory; for training the LR may need retuning.",
+                "Check latency and peak memory on real requests. The trial repeats existing samples.",
                 2,
                 1,
-                "strong",
+                "moderate",
+                needs_verification=True,
             )
         )
     # 3. memory -----------------------------------------------------------------------

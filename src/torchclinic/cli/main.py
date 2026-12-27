@@ -17,6 +17,7 @@ import argparse
 import importlib
 import json
 import sys
+from collections.abc import Iterator
 from typing import Any
 
 import torch
@@ -38,40 +39,59 @@ def build_model(spec: str) -> torch.nn.Module:
 
 
 def _shape(s: str) -> list[int]:
-    return [int(v) for v in s.split(",") if v.strip()]
+    try:
+        values = [int(v) for v in s.split(",")]
+    except ValueError:
+        raise SystemExit("Expected comma-separated positive dimensions, for example 8,3,224,224") from None
+    if any(v <= 0 for v in values):
+        raise SystemExit("All dimensions must be positive")
+    return values
 
 
 def cmd_analyze(a: argparse.Namespace) -> int:
     from torchclinic import AnalysisConfig, Doctor
 
+    shape = _shape(a.input_shape)
+    if a.activation_batches < 0 or a.vocab < 1:
+        raise SystemExit("--activation-batches must be non-negative and --vocab must be positive")
+    dtype = getattr(torch, a.dtype, None)
+    if not isinstance(dtype, torch.dtype) or not dtype.is_floating_point:
+        raise SystemExit("--dtype requires a floating point dtype such as float32 or bfloat16")
     torch.manual_seed(a.seed)
     model = build_model(a.model)
     if a.weights:
         state = torch.load(a.weights, map_location="cpu", weights_only=True)
         model.load_state_dict(state)
     dev = torch.device(a.device if a.device != "auto" else ("cuda" if torch.cuda.is_available() else "cpu"))
-    model = model.to(dev)
-    dtype = getattr(torch, a.dtype)
+    if dev.type == "cuda" and not torch.cuda.is_available():
+        raise SystemExit("CUDA is unavailable. Select --device cpu or install a compatible CUDA build.")
+    model = model.to(device=dev, dtype=dtype) if a.dtype != "float32" else model.to(dev)
     if a.input_dtype == "long":
-        x: Any = torch.randint(0, a.vocab, _shape(a.input_shape), device=dev)
+        x: Any = torch.randint(0, a.vocab, shape, device=dev)
     else:
-        x = torch.randn(_shape(a.input_shape), device=dev, dtype=dtype)
-    extra = []
-    for i in range(a.activation_batches):
-        g = torch.Generator(device="cpu").manual_seed(a.seed + i + 1)
-        if a.input_dtype == "long":
-            extra.append(torch.randint(0, a.vocab, _shape(a.input_shape), generator=g))
-        else:
-            extra.append(torch.randn(_shape(a.input_shape), generator=g).to(dtype))
+        x = torch.randn(shape, device=dev, dtype=dtype)
+
+    def extra() -> Iterator[torch.Tensor]:
+        for i in range(a.activation_batches):
+            g = torch.Generator(device="cpu").manual_seed(a.seed + i + 1)
+            if a.input_dtype == "long":
+                yield torch.randint(0, a.vocab, shape, generator=g)
+            else:
+                yield torch.randn(shape, generator=g).to(dtype)
+
     cfg = AnalysisConfig(
         mode=a.mode,
         warmup=a.warmup,
         iterations=a.iterations,
         seed=a.seed,
+        activation_batches=a.activation_batches,
         batch_scaling=tuple(_shape(a.batch_scaling)) if a.batch_scaling else (),
     )
     doc = Doctor(model, cfg, name=a.name or a.model, verbose=not a.quiet)
-    res = doc.analyze(x, extra_batches=extra, trials=not a.no_trials)
+    res = doc.analyze(x, extra_batches=extra(), trials=not a.no_trials)
+    if "latency" not in res.data:
+        res.summary()
+        return 1
     res.summary()
     if not a.quiet:
         print()

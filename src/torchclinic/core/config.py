@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 from dataclasses import asdict, dataclass, field
 from typing import Any
 
@@ -52,8 +53,27 @@ class AnalysisConfig:
     def __post_init__(self) -> None:
         if self.mode not in ("standard", "detailed"):
             raise ValueError(f"mode must be 'standard' or 'detailed', got {self.mode!r}")
-        if self.warmup < 0 or self.iterations < 2:
-            raise ValueError("warmup must be >= 0 and iterations >= 2 (distribution statistics need two samples)")
+        for name, minimum in {
+            "warmup": 0,
+            "iterations": 2,
+            "bootstrap": 1,
+            "top_k": 1,
+            "seed": 0,
+            "activation_batches": 0,
+            "max_channels_for_similarity": 0,
+            "reservoir_size": 0,
+        }.items():
+            value = getattr(self, name)
+            if type(value) is not int or value < minimum:
+                raise ValueError(f"{name} must be an integer >= {minimum}")
+        if self.seed >= 2**64:
+            raise ValueError("seed must be smaller than 2**64")
+        if (self.peak_flops is None) != (self.peak_bandwidth is None):
+            raise ValueError("Provide both peak_flops and peak_bandwidth or omit both")
+        if any(v is not None and (not math.isfinite(v) or v <= 0) for v in (self.peak_flops, self.peak_bandwidth)):
+            raise ValueError("Device peaks must be finite positive values")
+        if not (0 < self.dead_rate_bound <= 1 and 0 <= self.redundancy_corr <= 1 and math.isfinite(self.dead_threshold)):
+            raise ValueError("Invalid activation threshold or probability bound")
         if not 0.0 < self.bottleneck_share < 1.0:
             raise ValueError("bottleneck_share must be in (0, 1)")
         if self.mode == "detailed":

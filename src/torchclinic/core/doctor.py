@@ -21,29 +21,21 @@ from torchclinic.analyzers.structure import analyze_structure
 from torchclinic.core.config import AnalysisConfig
 from torchclinic.core.env import device_info, environment_info
 from torchclinic.core.result import AnalysisResult
-from torchclinic.core.utils import ModelStateGuard, batch_size_of, call_model, move_to, tensors_in
+from torchclinic.core.utils import (
+    ModelStateGuard,
+    backward_capable,
+    batch_size_of,
+    call_model,
+    exclusive_analysis,
+    move_to,
+    tensors_in,
+)
 from torchclinic.profilers.census import OpCensus
 from torchclinic.profilers.device import device_peaks
 from torchclinic.profilers.memory import batch_scaling, dynamic_memory, memory_model_note, static_memory
 from torchclinic.profilers.timing import LayerTimer, measure_latency
 from torchclinic.recommendations.engine import build_recommendations
 from torchclinic.recommendations.trials import run_trials
-
-
-@contextlib.contextmanager
-def _backward_capable(model: nn.Module) -> Any:
-    """cuDNN RNN kernels refuse ``backward`` in eval mode.  For stages that run a
-    backward pass, switch only RNN modules (LSTM/GRU/RNN) to train mode, as they
-    would be during real training, and switch them back afterwards.  Inter-layer
-    RNN dropout (if configured) is therefore active in these stages."""
-    rnns = [m for m in model.modules() if isinstance(m, nn.RNNBase) and not m.training]
-    for m in rnns:
-        m.train()
-    try:
-        yield rnns
-    finally:
-        for m in rnns:
-            m.eval()
 
 
 def default_input_fn(batch: Any) -> Any:
@@ -90,6 +82,8 @@ def resize_batch(inputs: Any, bs: int) -> Any:
             return t.index_select(0, idx)
         if isinstance(t, dict):
             return {k: f(v) for k, v in t.items()}
+        if isinstance(t, tuple) and hasattr(t, "_fields"):
+            return type(t)(*(f(v) for v in t))
         if isinstance(t, (list, tuple)):
             return type(t)(f(v) for v in t)
         return t
@@ -125,6 +119,8 @@ class Doctor:
         self.device = torch.device(device) if device is not None else (params[0].device if params else torch.device("cpu"))
         if self.device.type == "cuda" and self.device.index is None and torch.cuda.is_available():
             self.device = torch.device("cuda", torch.cuda.current_device())
+        if self.device.type == "cpu":
+            self.device = torch.device("cpu")
         if params and params[0].device != self.device:
             raise ValueError(f"model is on {params[0].device} but device={self.device} was requested; move the model first")
         self.name = name or type(model).__name__
@@ -136,6 +132,7 @@ class Doctor:
             print(f"[torchclinic] {msg}", flush=True)
 
     # ------------------------------------------------------------------ analyse
+    @exclusive_analysis()
     def analyze(
         self,
         sample_input: Any,
@@ -153,21 +150,33 @@ class Doctor:
         cfg = self.config
         warmup = cfg.warmup if warmup is None else warmup
         iterations = cfg.iterations if iterations is None else iterations
+        if type(warmup) is not int or type(iterations) is not int:
+            raise ValueError("warmup and iterations must be integers")
         if warmup < 0:
             raise ValueError("warmup must be >= 0")
         if iterations < 2:
             raise ValueError("iterations must be >= 2 for distribution statistics")
+        if any(type(size) is not int or size < 1 for size in (batch_sizes or cfg.batch_scaling)):
+            raise ValueError("batch_sizes must contain positive integers")
         if sample_input is None:
             raise ValueError("sample_input is required")
         dev = self.device
-        x = move_to(sample_input, dev)
-        if not list(tensors_in(x)):
+        if dev.type not in ("cpu", "cuda"):
+            raise ValueError("Timing requires CPU or CUDA. Move the model before constructing Doctor.")
+        if any(t.device != dev for t in itertools.chain(self.model.parameters(), self.model.buffers())):
+            raise ValueError("Model device changed. Construct Doctor again after moving your model.")
+        if any(torch.nn.parameter.is_lazy(t) for t in itertools.chain(self.model.parameters(), self.model.buffers())):
+            raise ValueError("Initialize lazy layers with a representative forward pass before diagnosis.")
+        x = move_to(sample_input, dev, private=True)
+        if next(tensors_in(x), None) is None:
             raise ValueError("sample_input contains no tensor")
-        t_start = time.time()
+        if batch_size_of(x) == 0:
+            raise ValueError("sample_input has an empty leading batch dimension. Provide a nonempty example.")
+        t_start = time.perf_counter()
         data: dict[str, Any] = {
             "model_name": self.name,
             "inference_only": inference_only,
-            "config": cfg.to_dict(),
+            "config": {**cfg.to_dict(), "warmup": warmup, "iterations": iterations},
             "warmup": warmup,
             "iterations": iterations,
             "batch_size": batch_size_of(x),
@@ -184,6 +193,8 @@ class Doctor:
                 self._log(f"stage {name} ...")
                 try:
                     yield
+                except (torch.cuda.OutOfMemoryError, MemoryError):
+                    raise
                 except Exception as exc:  # isolate failures per stage
                     data.setdefault("errors", []).append({"stage": name, "error": f"{type(exc).__name__}: {exc}"})
                     warnings.warn(f"torchclinic stage '{name}' failed: {exc}", stacklevel=3)
@@ -195,38 +206,53 @@ class Doctor:
         if inference_only:
             data["notes"] = [
                 "Inference only. No backward, saved-for-backward measurement or optimization trials.",
-                "One batch: channel correlation skipped. Constant outputs do not justify pruning.",
+                "Constant outputs on one batch do not justify pruning.",
                 "Module hooks may change execution paths. Types are hypotheses. Validate with representative inputs.",
             ]
         device_context = torch.cuda.device(dev) if dev.type == "cuda" else contextlib.nullcontext()
-        with device_context, ModelStateGuard(self.model, inference_only=inference_only, device=dev):
+        with device_context, ModelStateGuard(self.model, inference_only=inference_only, device=dev) as guard:
             self.model.eval()
+            input_versions = [(t, t._version) for t in tensors_in(x)]
+
+            def check_inputs() -> None:
+                if any(t._version != version for t, version in input_versions):
+                    raise ValueError("The model modifies sample_input in place. Clone it inside forward before modifying it.")
+
             if inference_only:
+                if cfg.max_channels_for_similarity == 0:
+                    data["notes"].append("Channel correlation disabled for this analysis.")
                 try:
                     with torch.inference_mode():
                         call_model(self.model, x)
-                except torch.cuda.OutOfMemoryError:
+                except (torch.cuda.OutOfMemoryError, MemoryError):
                     raise
                 except Exception as exc:
                     raise ValueError(
                         f"Forward failed. Check sample_input shape, dtype and arguments (tuple for positional, dict for keywords): {exc}"
                     ) from exc
+                check_inputs()
             lat: dict[str, Any] = {}
             with stage("structure"):
                 data["structure"] = analyze_structure(self.model, x)
+            check_inputs()
             with stage("latency"):
                 lat = measure_latency(self.model, x, dev, warmup, iterations)
-                data["latency"] = {k: v for k, v in lat.items()}
+                if not np.isfinite(lat["p50"]) or lat["p50"] <= 0:
+                    lat = {}
+                    raise RuntimeError("Median latency is below timer resolution. Try a larger input or batch.")
+                data["latency"] = dict(lat)
                 bs = data["batch_size"]
                 data["throughput"] = {"samples_per_s": bs / (lat["p50"] / 1e3), "kind": "measured", "batch": bs}
+            if inference_only and not lat:
+                raise RuntimeError(f"Unable to measure forward latency. Check model execution and inputs: {data.get('errors')}")
             trainable = not inference_only and any(p.requires_grad for p in self.model.parameters())
             if trainable and any(isinstance(m, nn.RNNBase) for m in self.model.modules()):
                 data.setdefault("notes", []).append(
                     "RNN modules are put in train mode during backward-based stages (latency_train, backward_timing, "
-                    "memory, batch_scaling) because cuDNN RNN backward requires it; RNN dropout is active there."
+                    "CUDA training memory) because cuDNN RNN backward requires it; RNN dropout is active there."
                 )
             if trainable:
-                with stage("latency_train"), _backward_capable(self.model):
+                with stage("latency_train"), backward_capable(self.model):
                     data["latency_train"] = measure_latency(
                         self.model, x, dev, max(2, warmup // 2), max(5, iterations // 2), backward=True, loss_fn=loss_fn
                     )
@@ -234,12 +260,14 @@ class Doctor:
                 with stage("layer_timing"):
                     timer = LayerTimer(self.model, dev, leaf_only=cfg.leaf_only_timing)
                     timer.run(x, warmup, iterations)
+                    root = np.asarray([it["(root)"]["inclusive"] for it in timer.iterations])
+                    if not np.all(np.isfinite(root) & (root > 0)):
+                        raise RuntimeError("Invalid root duration. Increase the workload for module timing.")
                     data["timing"] = timer.summary()
-                    names, exc_m = timer.matrix("exclusive")
-                    _, inc_m = timer.matrix("inclusive")
-                    root = inc_m[:, names.index("(root)")] if "(root)" in names else inc_m.sum(1)
-                    data["_share_matrix"] = (names, exc_m / np.maximum(root[:, None], 1e-12))
+                    names = list(data["timing"])
+                    data["_share_matrix"] = (names, np.array([data["timing"][n]["share_samples"] for n in names]).T)
                     data["_single_iter"] = timer.iterations[0] if timer.iterations else {}
+                    del timer
                     hooked = float(np.median(root))
                     data["hook_overhead"] = {
                         "hooked_root_ms_p50": hooked,
@@ -247,18 +275,20 @@ class Doctor:
                         "overhead_ratio": hooked / lat["p50"] - 1 if lat.get("p50") else None,
                         "kind": "measured",
                     }
-                if cfg.backward_timing and trainable:
-                    with stage("backward_timing"), _backward_capable(self.model):
+                if cfg.backward_timing and trainable and "timing" in data:
+                    with stage("backward_timing"), backward_capable(self.model):
                         bt = LayerTimer(self.model, dev, leaf_only=True, backward=True)
                         bt.run(x, max(2, warmup // 2), max(5, iterations // 4), loss_fn=loss_fn)
                         for n, v in bt.summary().items():
                             if "backward_ms" in v and n in data.get("timing", {}):
                                 data["timing"][n]["backward_ms"] = v["backward_ms"]
+                        del bt
             if cfg.census:
                 with stage("census"):
                     c = OpCensus(self.model)
                     c.run(x, saved_activations=trainable)
                     data["census"] = c.summary()
+                    del c
             with stage("device_peaks"):
                 if cfg.peak_flops and cfg.peak_bandwidth:
                     data["device_peaks"] = {
@@ -272,23 +302,25 @@ class Doctor:
                 else:
                     data["device_peaks"] = {**device_peaks(str(dev)), "kind": "measured (microbenchmark)"}
             if cfg.memory:
-                with stage("memory"), _backward_capable(self.model):
-                    data["memory"] = {
-                        "static": static_memory(self.model, optimizer),
-                        "dynamic": dynamic_memory(self.model, x, dev, train_step=trainable, loss_fn=loss_fn),
-                    }
+                with stage("memory"):
+                    data["memory"] = {"static": static_memory(self.model, optimizer, existing_grads=guard.grads.values())}
+                    data["memory"]["dynamic"] = dynamic_memory(self.model, x, dev, train_step=trainable, loss_fn=loss_fn)
                 if batch_sizes or cfg.batch_scaling:
-                    with stage("batch_scaling"), _backward_capable(self.model):
+                    with stage("batch_scaling"):
                         data.setdefault("memory", {})["batch_scaling"] = batch_scaling(
                             self.model, lambda b: resize_batch(x, b), list(batch_sizes or cfg.batch_scaling), dev
                         )
+            if trainable:
+                # Do not let diagnostic backward gradients inflate trial copies.
+                self.model.zero_grad(set_to_none=True)
             if cfg.activations:
                 with stage("activations"):
                     aa = ActivationAnalyzer(self.model, cfg, dev)
                     fn = input_fn or matching_input_fn(sample_input)
                     batches = itertools.chain((x,), () if extra_batches is None else extra_batches)
-                    aa.observe(batches, move=lambda b: move_to(fn(b) if b is not x else b, dev))
+                    aa.observe(batches, move=lambda b: x if b is x else move_to(fn(b), dev, private=True))
                     data["activations"] = aa.results()
+                    del aa
             if "_share_matrix" in data:
                 with stage("bottlenecks"):
                     data["bottlenecks"] = detect(
@@ -307,6 +339,14 @@ class Doctor:
                         data["notes"].append(
                             f"Alert requires lower CI ≥ {bn['alert_threshold']:.1%} and time above {bn['hook_floor_ms']:.4f} ms estimated hook cost. Container root excluded when children run."
                         )
+                        if any(row.get("dynamic_calls") for row in bn["ranking"]):
+                            data["notes"].append(
+                                "Module call counts changed across passes. Single-pass operator counts cannot explain those averages."
+                            )
+                        if any(isinstance(m, nn.TransformerEncoderLayer) for m in self.model.modules()):
+                            data["notes"].append(
+                                "Transformer hooks may disable fused kernels. Compare with an unhooked operator trace."
+                            )
             with stage("efficiency"):
                 data["efficiency"] = analyze_efficiency(
                     data.get("structure", {}),
@@ -339,10 +379,9 @@ class Doctor:
                     for group in data.get("efficiency", {}).get("groups", []):
                         group.pop("est_saving_ms", None)
                         group.pop("est_saving_share", None)
-        if inference_only and not lat:
-            raise RuntimeError(f"Unable to measure forward latency. Check model execution and inputs: {data.get('errors')}")
+            check_inputs()
         data["stage_seconds"] = stage_times
-        data["analysis_seconds"] = time.time() - t_start
+        data["analysis_seconds"] = time.perf_counter() - t_start
         return AnalysisResult(data)
 
     def analyze_dataset(
@@ -355,18 +394,16 @@ class Doctor:
         input_fn: Callable[[Any], Any] | None = None,
         **kwargs: Any,
     ) -> AnalysisResult:
-        """Timing on the first batch; activation statistics over up to ``max_batches`` batches."""
+        """Time the first batch and stream up to ``max_batches`` for activations."""
+        if type(max_batches) is not int or max_batches < 1:
+            raise ValueError("max_batches must be a positive integer")
         fn = input_fn or default_input_fn
         it = iter(dataloader)
         try:
             first = next(it)
         except StopIteration:
             raise ValueError("dataloader is empty") from None
-        rest = []
-        for i, b in enumerate(it):
-            if i + 1 >= max_batches:
-                break
-            rest.append(b)
+        rest = itertools.islice(it, max_batches - 1)
         return self.analyze(fn(first), warmup, iterations, extra_batches=rest, input_fn=fn, **kwargs)
 
     # ------------------------------------------------------------------ training

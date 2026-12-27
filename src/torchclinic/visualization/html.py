@@ -147,10 +147,14 @@ def render_html(result: Any) -> str:
             tagopen = "<span class='tag flag'>" if r["flagged"] else "<span class='tag'>"
             expl = "" if r.get("explained") is None else f"{r['explained'] * 100:.0f}%"
             flag = "Alert · " if r["flagged"] else ""
+            if r.get("dynamic_calls"):
+                flag += "Variable calls · "
+            host_ms = r.get("host_exclusive_ms")
+            host_label = "N/A" if host_ms is None else f"{host_ms:.4f}"
             parts.append(
                 f"<tr><td>{r['rank']}</td><td>{_e(r['layer'])}</td><td class='n'>{r['share_mean'] * 100:.1f}%<span class='track'><i style='width:{100 * r['share_mean']:.3f}%'></i></span></td>"
                 f"<td class='n'>{r['share_ci'][0] * 100:.1f}–{r['share_ci'][1] * 100:.1f}%</td><td class='n'>{r['exclusive_ms']:.4f}</td>"
-                f"<td class='n'>{(r.get('host_exclusive_ms') or 0):.4f}</td><td class='n'>{r['cv']:.2f}</td>"
+                f"<td class='n'>{host_label}</td><td class='n'>{r['cv']:.2f}</td>"
                 f"<td>{tagopen}{flag}{_e(r['type'])}</span></td><td class='{_e(r['evidence'])}'>{_e(r['evidence'])}</td><td class='n'>{expl}</td>"
                 f"<td class='n'>{'' if ai is None else f'{ai:.2f}'}</td></tr>"
             )

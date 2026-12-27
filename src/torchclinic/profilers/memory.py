@@ -23,7 +23,14 @@ import numpy as np
 import torch
 from torch import nn
 
-from torchclinic.core.utils import call_model, hooks_removed_on_exit, named_modules_unique, tensor_bytes, tensors_in
+from torchclinic.core.utils import (
+    backward_capable,
+    call_model,
+    hooks_removed_on_exit,
+    named_modules_unique,
+    tensor_bytes,
+    tensors_in,
+)
 
 
 def _q(value: float | None, kind: str, note: str = "") -> dict[str, Any]:
@@ -31,17 +38,20 @@ def _q(value: float | None, kind: str, note: str = "") -> dict[str, Any]:
 
 
 def _unique_bytes(tensors: Iterable[torch.Tensor]) -> int:
-    seen: set[int] = set()
+    seen: set[tuple[torch.device, int]] = set()
     total = 0
     for t in tensors:
         try:
-            k = t.untyped_storage().data_ptr()
-        except Exception:
-            k = id(t)
+            storage = t.untyped_storage()
+            k = (t.device, storage.data_ptr())
+            size = storage.nbytes()
+        except (RuntimeError, NotImplementedError):
+            k = (t.device, id(t))
+            size = tensor_bytes(t)
         if k in seen:
             continue
         seen.add(k)
-        total += tensor_bytes(t)
+        total += size
     return total
 
 
@@ -54,10 +64,16 @@ def _rss() -> int | None:
         return None
 
 
-def static_memory(model: nn.Module, optimizer: torch.optim.Optimizer | None = None) -> dict[str, Any]:
+def static_memory(
+    model: nn.Module,
+    optimizer: torch.optim.Optimizer | None = None,
+    *,
+    existing_grads: Iterable[torch.Tensor | None] | None = None,
+) -> dict[str, Any]:
     params = list(model.parameters())
     trainable = [p for p in params if p.requires_grad]
-    grads = [p.grad for p in params if p.grad is not None]
+    gradients = existing_grads if existing_grads is not None else (p.grad for p in params)
+    grads = [g for g in gradients if g is not None]
     out: dict[str, Any] = {
         "parameters": _q(_unique_bytes(params), "measured"),
         "trainable_parameters": _q(_unique_bytes(trainable), "measured"),
@@ -147,7 +163,7 @@ def dynamic_memory(
             torch.cuda.reset_peak_memory_stats(device)
             trace: list[tuple[str, int]] = []
             handles: list[Any] = []
-            with hooks_removed_on_exit(handles):
+            with hooks_removed_on_exit(handles), backward_capable(model):
                 for name, m in named_modules_unique(model):
                     if name == "(root)" or len(list(m.children())) == 0:
                         handles.append(
@@ -207,7 +223,6 @@ def batch_scaling(
         try:
             x = make_inputs(bs)
             torch.cuda.synchronize(device)
-            torch.cuda.empty_cache()
             base = torch.cuda.memory_allocated(device)
             torch.cuda.reset_peak_memory_stats(device)
             if train:
@@ -223,7 +238,6 @@ def batch_scaling(
             del out, x
         except torch.cuda.OutOfMemoryError:
             rows.append({"batch": bs, "peak_bytes": None, "ok": False})
-            torch.cuda.empty_cache()
             break
     ok = [r for r in rows if r["ok"]]
     fit = None

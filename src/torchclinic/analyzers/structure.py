@@ -123,10 +123,12 @@ def analyze_structure(model: nn.Module, inputs: Any) -> dict[str, Any]:
         except Exception:  # inference tensors have no version counter
             return None
 
-    def pre(m: nn.Module, args: Any) -> None:
+    def pre(m: nn.Module, args: Any, kwargs: Any) -> None:
         n = names[m]
         if is_leaf(m):
-            for t in tensors_in(args):
+            for t in tensors_in((args, kwargs)):
+                if not t.numel():
+                    continue
                 rec = producer.get((t.data_ptr(), tuple(t.shape)))
                 if rec is not None and rec[0] != n and rec[2]() is not None:
                     edges.add((rec[0], n))
@@ -136,22 +138,27 @@ def analyze_structure(model: nn.Module, inputs: Any) -> dict[str, Any]:
                         # but the two modules are not directly connected
                         modified.add((rec[0], n))
 
-    def post(m: nn.Module, args: Any, out: Any) -> None:
+    def post(m: nn.Module, args: Any, kwargs: Any, out: Any) -> None:
         n = names[m]
         info = layers[n]
         info["calls"] += 1
         if info["input_shape"] is None:
-            info["input_shape"] = shape_of(args if len(args) != 1 else args[0])
+            if kwargs:
+                info["input_shape"] = shape_of({"args": args, "kwargs": kwargs})
+            else:
+                info["input_shape"] = shape_of(args if len(args) != 1 else args[0])
             info["output_shape"] = shape_of(out)
         if is_leaf(m):
             order.append(n)
             for t in tensors_in(out):
+                if not t.numel():
+                    continue
                 producer[(t.data_ptr(), tuple(t.shape))] = (n, _version(t), weakref.ref(t))
 
     with hooks_removed_on_exit(handles):
         for _, m in modules:
-            handles.append(m.register_forward_pre_hook(pre))
-            handles.append(m.register_forward_hook(post))
+            handles.append(m.register_forward_pre_hook(pre, with_kwargs=True))
+            handles.append(m.register_forward_hook(post, with_kwargs=True))
         with torch.no_grad():
             out = call_model(model, inputs)
     output_shape = shape_of(out)

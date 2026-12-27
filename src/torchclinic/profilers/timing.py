@@ -66,7 +66,7 @@ def _elapsed_ms(a: _Stamp, b: _Stamp) -> tuple[float, float]:
     return dev, host
 
 
-@dataclass
+@dataclass(slots=True)
 class _Call:
     name: str
     depth: int
@@ -91,10 +91,14 @@ def measure_latency(
                 loss.backward()
 
     for _ in range(warmup):
+        if backward:
+            model.zero_grad(set_to_none=True)
         step()
     if device.type == "cuda":
         torch.cuda.synchronize(device)
     for _ in range(iterations):
+        if backward:
+            model.zero_grad(set_to_none=True)
         a = _Stamp(device)
         step()
         b = _Stamp(device)
@@ -140,6 +144,7 @@ class LayerTimer:
         self.iterations: list[dict[str, dict[str, float]]] = []
         self.bw_iterations: list[dict[str, float]] = []
         self.handles: list[Any] = []
+        self._node_handles: list[Any] = []
         self.call_order: list[str] = []
 
     # -- hooks ---------------------------------------------------------------
@@ -180,11 +185,11 @@ class LayerTimer:
             if rec["end"] is None:
                 rec["end"] = _Stamp(dev)
 
-        self.handles.append(out_nodes[0].register_prehook(on_start))
+        self._node_handles.append(out_nodes[0].register_prehook(on_start))
         if in_nodes:
-            self.handles.append(in_nodes[0].register_prehook(on_end))
+            self._node_handles.append(in_nodes[0].register_prehook(on_end))
         else:
-            self.handles.append(out_nodes[0].register_hook(on_end))
+            self._node_handles.append(out_nodes[0].register_hook(on_end))
         self._bw_pending.append(rec)
 
     # -- lifecycle -----------------------------------------------------------
@@ -194,9 +199,10 @@ class LayerTimer:
             self.handles.append(m.register_forward_hook(self._post))
 
     def detach(self) -> None:
-        for h in self.handles:
-            h.remove()
-        self.handles.clear()
+        for handles in (self.handles, self._node_handles):
+            for h in handles:
+                h.remove()
+            handles.clear()
 
     def begin_iteration(self) -> None:
         self._calls = []
@@ -207,18 +213,16 @@ class LayerTimer:
         if self.device.type == "cuda":
             torch.cuda.synchronize(self.device)
         per: dict[str, dict[str, float]] = {}
-        for c in self._calls:
+        durations = [_elapsed_ms(c.start, c.end) if c.end is not None else (0.0, 0.0) for c in self._calls]
+        for c, (inc, host) in zip(self._calls, durations):
             if c.end is None:
                 continue
-            inc, host = _elapsed_ms(c.start, c.end)
             child_inc = 0.0
             child_host = 0.0
             for ci in c.children:
-                cc = self._calls[ci]
-                if cc.end is not None:
-                    dev_ms, host_ms = _elapsed_ms(cc.start, cc.end)
-                    child_inc += dev_ms
-                    child_host += host_ms
+                dev_ms, host_ms = durations[ci]
+                child_inc += dev_ms
+                child_host += host_ms
             acc = per.setdefault(
                 c.name, {"inclusive": 0.0, "exclusive": 0.0, "host_inclusive": 0.0, "host_exclusive": 0.0, "calls": 0}
             )
@@ -248,10 +252,11 @@ class LayerTimer:
             for i in range(warmup + iterations):
                 self.begin_iteration()
                 if self.backward:
-                    with torch.enable_grad():
+                    with hooks_removed_on_exit(self._node_handles), torch.enable_grad():
                         out = call_model(self.model, inputs)
                         loss = loss_fn(out) if loss_fn else _default_loss(out)
                         loss.backward()
+                        del out, loss
                     self.model.zero_grad(set_to_none=True)
                 else:
                     with torch.inference_mode():
@@ -276,10 +281,13 @@ class LayerTimer:
         _, hexc = self.matrix("host_exclusive")
         root_total = inc[:, names.index("(root)")] if "(root)" in names else inc.sum(axis=1)
         for j, n in enumerate(names):
-            calls = max((it.get(n, {}).get("calls", 0) for it in self.iterations), default=0)
+            counts = [int(it.get(n, {}).get("calls", 0)) for it in self.iterations]
+            calls = max(counts, default=0)
             share = exc[:, j] / np.maximum(root_total, 1e-12)
             out[n] = {
                 "calls_per_iter": int(calls),
+                "min_calls_per_iter": min(counts, default=0),
+                "active_iterations": sum(c > 0 for c in counts),
                 "depth": self.depth.get(n, 0),
                 "exclusive_ms": _stats(exc[:, j]),
                 "inclusive_ms": _stats(inc[:, j]),

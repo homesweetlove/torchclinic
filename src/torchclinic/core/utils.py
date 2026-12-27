@@ -6,6 +6,7 @@ import contextlib
 import copy
 import math
 import random
+import threading
 from collections.abc import Iterator, Mapping, Sequence
 from typing import Any
 
@@ -38,16 +39,61 @@ def first_tensor(obj: Any) -> torch.Tensor | None:
     return None
 
 
-def move_to(obj: Any, device: torch.device | str) -> Any:
-    if isinstance(obj, torch.Tensor):
-        return obj.to(device)
-    if isinstance(obj, Mapping):
-        return type(obj)({k: move_to(v, device) for k, v in obj.items()})  # type: ignore[call-arg]
-    if isinstance(obj, tuple) and hasattr(obj, "_fields"):
-        return type(obj)(*[move_to(v, device) for v in obj])
-    if isinstance(obj, (list, tuple)):
-        return type(obj)(move_to(v, device) for v in obj)
-    return obj
+def move_to(obj: Any, device: torch.device | str, *, private: bool = False) -> Any:
+    """Transfer tensor leaves once, preserving repeated references such as Q=K=V.
+
+    A private batch has independent tensor storage and no link to a caller's
+    autograd graph. Distinct views sharing storage are copied independently.
+    """
+    memo: dict[int, torch.Tensor] = {}
+
+    def visit(value: Any) -> Any:
+        if isinstance(value, torch.Tensor):
+            if id(value) not in memo:
+                if private:
+                    with torch.inference_mode(False):
+                        tensor = value.detach().to(device, copy=True)
+                        if value.requires_grad:
+                            tensor.requires_grad_(True)
+                else:
+                    tensor = value.to(device)
+                memo[id(value)] = tensor
+            return memo[id(value)]
+        if isinstance(value, Mapping):
+            items = {k: visit(v) for k, v in value.items()}
+            if type(value) is dict:
+                return items
+            try:
+                return type(value)(items)  # type: ignore[call-arg]
+            except TypeError:
+                return items
+        if isinstance(value, tuple) and hasattr(value, "_fields"):
+            return type(value)(*(visit(v) for v in value))
+        if isinstance(value, (list, tuple)):
+            return type(value)(visit(v) for v in value)
+        return value
+
+    try:
+        return visit(obj)
+    finally:
+        # The recursive function forms a cycle. Never leave CUDA tensors
+        # reachable through its closure until the next cyclic GC pass.
+        memo.clear()
+
+
+# RNG state is process-wide. Reject overlapping runs instead of restoring
+# snapshots out of order or deadlocking a nested call from a user hook.
+_analysis_lock = threading.Lock()
+
+
+@contextlib.contextmanager
+def exclusive_analysis() -> Iterator[None]:
+    if not _analysis_lock.acquire(blocking=False):
+        raise RuntimeError("TorchClinic is already analyzing a model in this process. Run diagnoses sequentially.")
+    try:
+        yield
+    finally:
+        _analysis_lock.release()
 
 
 def call_model(model: nn.Module, inputs: InputType) -> Any:
@@ -129,10 +175,15 @@ class ModelStateGuard:
         self.modes = {m: m.training for m in self.model.modules()}
         self.req = {p: p.requires_grad for p in self.model.parameters()}
         self.grads = {p: p.grad for p in self.model.parameters()}
-        self.buffers: list[tuple[nn.Module, str, torch.Tensor | None, torch.Tensor | None]] = []
-        for m in self.model.modules():
+        self.registries = {m: (m._buffers.copy(), m._non_persistent_buffers_set.copy()) for m in self.modes}
+        self.buffers: list[tuple[nn.Module, str, torch.Tensor, torch.Tensor]] = []
+        seen: set[int] = set()
+        for m in self.modes:
             for name, b in m._buffers.items():
-                self.buffers.append((m, name, b, None if b is None else b.detach().clone()))
+                if b is None or id(b) in seen:
+                    continue
+                seen.add(id(b))
+                self.buffers.append((m, name, b, b.detach().clone()))
         if not self.inference_only:
             for p in self.grads:
                 p.grad = None  # backward must never accumulate into the caller's tensors
@@ -147,15 +198,28 @@ class ModelStateGuard:
         for m, mode in self.modes.items():
             m.training = mode
         for p, r in self.req.items():
-            p.requires_grad_(r)
+            if p.requires_grad != r:
+                p.requires_grad_(r)
         for p, g in self.grads.items():
-            p.grad = g
+            if p.grad is not g:
+                p.grad = g
+        for module, (registry, nonpersistent) in self.registries.items():
+            module._buffers.clear()
+            module._buffers.update(registry)
+            module._non_persistent_buffers_set.clear()
+            module._non_persistent_buffers_set.update(nonpersistent)
+        errors = []
         with torch.no_grad():
-            for m, name, obj, saved in self.buffers:
-                if m._buffers.get(name) is not obj:
-                    m._buffers[name] = obj
-                if obj is not None and saved is not None and not torch.equal(obj, saved):
-                    obj.copy_(saved)
+            for module, name, obj, saved in self.buffers:
+                try:
+                    if obj.shape != saved.shape:
+                        obj.resize_(saved.shape)
+                    if obj.layout != torch.strided or not torch.equal(obj, saved):
+                        obj.copy_(saved)
+                except RuntimeError as error:
+                    errors.append(f"{type(module).__name__}.{name}: {error}")
+        if errors:
+            raise RuntimeError("Could not restore all registered buffers: " + " | ".join(errors))
 
 
 @contextlib.contextmanager
@@ -167,6 +231,22 @@ def hooks_removed_on_exit(handles: list[Any]) -> Iterator[list[Any]]:
             with contextlib.suppress(Exception):
                 h.remove()
         handles.clear()
+
+
+@contextlib.contextmanager
+def backward_capable(model: nn.Module) -> Any:
+    """cuDNN RNN kernels refuse ``backward`` in eval mode.  For stages that run a
+    backward pass, switch only RNN modules (LSTM/GRU/RNN) to train mode, as they
+    would be during real training, and switch them back afterwards.  Inter-layer
+    RNN dropout (if configured) is therefore active in these stages."""
+    rnns = [m for m in model.modules() if isinstance(m, nn.RNNBase) and not m.training]
+    for m in rnns:
+        m.train()
+    try:
+        yield rnns
+    finally:
+        for m in rnns:
+            m.eval()
 
 
 def safe_deepcopy(model: nn.Module) -> nn.Module:

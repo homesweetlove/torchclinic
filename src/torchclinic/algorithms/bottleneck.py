@@ -48,7 +48,7 @@ def classify(
         # without a valid roofline reference the floors are undefined
         return {"type": "unknown", "explained": None, "floors_ms": None}
     h2d = peaks.get("h2d")
-    if h2d is None or not np.isfinite(h2d):
+    if h2d is None or not np.isfinite(h2d) or h2d <= 0:
         h2d = bw
     fl = ex.get("flops", 0.0) + ex.get("flops_pointwise", 0.0)
     traffic = ex.get("bytes_read", 0.0) + ex.get("bytes_written", 0.0)
@@ -103,6 +103,8 @@ def detect(
     names = [names[i] for i in keep]
     shares = shares[:, keep]
     n_iter = shares.shape[0]
+    if not names:
+        return {"tau": tau, "k": k, "iterations": n_iter, "ranking": [], "flagged": []}
     rs = rank_stability(shares, k=min(k, len(names)), reps=reps, seed=seed)
     mean = shares.mean(axis=0)
     order = np.argsort(-mean)
@@ -114,7 +116,8 @@ def detect(
         t_ms = t.get("exclusive_ms", {}).get("mean", 0.0)
         cv = t.get("exclusive_ms", {}).get("cv", 0.0)
         host = t.get("host_exclusive_ms", {}).get("mean", None)
-        cls = classify(t_ms, excl.get(n), peaks, host_ms=host)
+        dynamic = t.get("min_calls_per_iter", t.get("calls_per_iter")) != t.get("calls_per_iter")
+        cls = classify(t_ms, None if dynamic else excl.get(n), peaks, host_ms=host)
         flagged = bool(rs["ci_low"][j] >= tau)
         stab = float(np.mean(rs["boots"][:, j] >= tau)) if flagged else float(rs["p_topk"][j])
         rows.append(
@@ -129,6 +132,8 @@ def detect(
                 "host_exclusive_ms": host,
                 "cv": cv,
                 "unstable": bool(cv > 0.3),
+                "dynamic_calls": dynamic,
+                "active_iterations": t.get("active_iterations", n_iter),
                 "flagged": flagged,
                 "stability": stab,
                 "evidence": evidence_level(stab, n_iter),

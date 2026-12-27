@@ -36,13 +36,19 @@ def block_bootstrap_indices(n: int, reps: int, block: int, rng: np.random.Genera
 
 def bootstrap_shares(samples: np.ndarray, reps: int = 500, seed: int = 0, block: int | None = None) -> np.ndarray:
     """samples: [iterations, layers] of per-iteration shares -> [reps, layers] bootstrap means."""
+    if samples.ndim != 2 or min(samples.shape) < 1 or reps < 1:
+        raise ValueError("Bootstrap requires a nonempty [iterations, layers] array and positive repetitions")
     n = samples.shape[0]
     rng = np.random.default_rng(seed)
     block = block or max(1, int(round(n ** (1 / 3))))
-    idx = block_bootstrap_indices(n, reps, block, rng)
-    # Bound the advanced-indexing temporary for large module trees.
-    chunk = max(1, 8_388_608 // max(1, samples.nbytes))
-    return np.concatenate([samples[idx[i : i + chunk]].mean(axis=1) for i in range(0, reps, chunk)])
+    # Generate indices in the same RNG order while bounding both temporary arrays.
+    chunk = max(1, 8_388_608 // (samples.nbytes + 2 * n * 8))
+    result = np.empty((reps, samples.shape[1]), dtype=samples[:1].mean(axis=0).dtype)
+    for start in range(0, reps, chunk):
+        end = min(start + chunk, reps)
+        idx = block_bootstrap_indices(n, end - start, block, rng)
+        result[start:end] = samples[idx].mean(axis=1)
+    return result
 
 
 def rank_stability(samples: np.ndarray, k: int, reps: int = 500, seed: int = 0) -> dict[str, np.ndarray]:

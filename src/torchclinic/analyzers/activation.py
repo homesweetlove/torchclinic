@@ -87,7 +87,7 @@ def family_of(m: nn.Module) -> str:
 
 def _channels_view(t: torch.Tensor, layout: str) -> tuple[torch.Tensor, torch.Tensor] | None:
     """Return (values[obs, C], per_sample_summary[S, C])."""
-    if t.dim() == 0 or not t.is_floating_point():
+    if t.dim() == 0 or not t.numel() or not t.is_floating_point():
         return None
     if layout == UNBATCHED:
         t = t.unsqueeze(0)
@@ -255,7 +255,7 @@ class _UnitStats:
         # independent samples behind the per-sample summaries: a shared module adds one
         # summary per call, but the calls of one forward see the same samples
         n_ind = min(self.ps_n, self.samples) if self.sim else 0
-        if self.sim and self.ps_n > 2:
+        if self.sim and n_ind >= 30:
             m1 = self.ps1 / self.ps_n
             cov = self.ps2 / self.ps_n - torch.outer(m1, m1)
             d = torch.sqrt(torch.clamp(torch.diag(cov), min=0))
@@ -298,7 +298,7 @@ class _UnitStats:
             "dead_units": np.where(dead)[0].tolist(),
             "constant_units": np.where(const)[0].tolist(),
             "redundant_units": redundant_units,
-            "correlation_measured": self.sim and self.ps_n > 2,
+            "correlation_measured": self.sim and n_ind >= 30,
             "redundant_pairs": pairs,
             "removable_units": sorted(removable),
             "removable_fraction": len(removable) / self.c,

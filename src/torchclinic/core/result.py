@@ -5,13 +5,22 @@ from __future__ import annotations
 import csv
 import json
 import math
+import os
 import sys
+import tempfile
 from pathlib import Path
 from typing import Any
 
 import numpy as np
 
 from torchclinic.core.utils import fmt_bytes, fmt_num
+
+
+def _csv_cell(value: Any) -> Any:
+    """Keep user-controlled labels literal in spreadsheet applications."""
+    if isinstance(value, str) and value.lstrip().startswith(("=", "+", "-", "@")):
+        return "'" + value
+    return value
 
 
 def _console(text: str) -> None:
@@ -26,9 +35,11 @@ def _console(text: str) -> None:
 
 def to_jsonable(o: Any) -> Any:
     if isinstance(o, dict):
-        return {str(k): to_jsonable(v) for k, v in o.items() if k not in ("_single_iter", "_share_matrix")}
+        return {str(k): to_jsonable(v) for k, v in o.items()}
     if isinstance(o, (list, tuple)):
         return [to_jsonable(v) for v in o]
+    if isinstance(o, np.bool_):
+        return bool(o)
     if isinstance(o, (np.integer,)):
         return int(o)
     if isinstance(o, (np.floating, float)):
@@ -63,7 +74,7 @@ class AnalysisResult:
         cen = (d.get("census") or {}).get("exclusive", {})
         act = (d.get("activations") or {}).get("layers", {})
         bn = {r["layer"]: r for r in (d.get("bottlenecks") or {}).get("ranking", [])}
-        names = list(st) or list(timing)
+        names = list(dict.fromkeys([*st, *timing]))
         rows = []
         for n in names:
             t = timing.get(n, {})
@@ -77,6 +88,9 @@ class AnalysisResult:
                     "depth": st.get(n, {}).get("depth"),
                     "params_own": st.get(n, {}).get("params_own"),
                     "calls": st.get(n, {}).get("calls"),
+                    "active_iterations": t.get("active_iterations"),
+                    "min_calls_per_iter": t.get("min_calls_per_iter"),
+                    "max_calls_per_iter": t.get("calls_per_iter"),
                     "output_shape": json.dumps(st.get(n, {}).get("output_shape")),
                     "fwd_exclusive_ms_mean": t.get("exclusive_ms", {}).get("mean"),
                     "fwd_exclusive_ms_p95": t.get("exclusive_ms", {}).get("p95"),
@@ -208,28 +222,40 @@ class AnalysisResult:
         return self.export(path)
 
     def to_dict(self) -> dict[str, Any]:
-        return to_jsonable(self.data)
+        return to_jsonable({k: v for k, v in self.data.items() if k not in ("_single_iter", "_share_matrix")})
 
     def export(self, path: str | Path) -> Path:
         p = Path(path)
-        p.parent.mkdir(parents=True, exist_ok=True)
         suf = p.suffix.lower()
-        if suf == ".json":
-            p.write_text(json.dumps(self.to_dict(), indent=1, allow_nan=False), encoding="utf-8")
-        elif suf == ".csv":
-            rows = self.layer_table()
-            with p.open("w", newline="", encoding="utf-8") as f:
-                w = csv.DictWriter(f, fieldnames=list(rows[0]) if rows else ["layer"])
-                w.writeheader()
-                w.writerows(rows)
-        elif suf in (".html", ".htm"):
-            from torchclinic.visualization.html import render_html
-
-            p.write_text(render_html(self), encoding="utf-8")
-        else:
+        if suf not in (".json", ".csv", ".html", ".htm"):
             raise ValueError(f"unsupported export format {suf!r}; use .json, .csv or .html")
+        p.parent.mkdir(parents=True, exist_ok=True)
+        # An interrupted export must leave an existing, valid report intact.
+        temporary: Path | None = None
+        try:
+            with tempfile.NamedTemporaryFile(mode="w", dir=p.parent, encoding="utf-8", newline="", delete=False) as stream:
+                temporary = Path(stream.name)
+                if suf == ".json":
+                    json.dump(self.to_dict(), stream, indent=1, allow_nan=False)
+                elif suf == ".csv":
+                    rows = self.layer_table()
+                    writer = csv.DictWriter(stream, fieldnames=list(rows[0]) if rows else ["layer"])
+                    writer.writeheader()
+                    for row in rows:
+                        writer.writerow({k: _csv_cell(v) for k, v in row.items()})
+                else:
+                    from torchclinic.visualization.html import render_html
+
+                    stream.write(render_html(self))
+            os.replace(temporary, p)
+            temporary = None
+        finally:
+            if temporary is not None:
+                temporary.unlink(missing_ok=True)
         return p
 
     def export_all(self, directory: str | Path, stem: str = "report") -> dict[str, Path]:
+        if not stem or stem in (".", "..") or any(ch in stem for ch in ("/", "\\", ":")):
+            raise ValueError("stem must be a plain file name. Use directory for the output path.")
         d = Path(directory)
         return {ext: self.export(d / f"{stem}.{ext}") for ext in ("json", "csv", "html")}
