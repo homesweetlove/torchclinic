@@ -82,3 +82,16 @@ def test_safe_render(tmp_path):
     assert all(x["saved_activation_bytes"] is None for x in r.layer_table())
     with pytest.raises(ValueError, match="unsupported export"):
         r.save(tmp_path / "x.bin")
+
+
+def test_legacy_console(monkeypatch):
+    import io
+    import sys
+
+    stream = io.TextIOWrapper(io.BytesIO(), encoding="cp1252")
+    monkeypatch.setattr(sys, "stdout", stream)
+    r = tc.AnalysisResult({"model_name": "신경망", "notes": ["CI ≥ 10%"]})
+    r.show()
+    stream.flush()
+    assert b"CI " in stream.buffer.getvalue() and b"10%" in stream.buffer.getvalue()
+    assert r.to_dict()["model_name"] == "신경망"

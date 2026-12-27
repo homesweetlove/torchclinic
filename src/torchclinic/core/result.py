@@ -5,12 +5,23 @@ from __future__ import annotations
 import csv
 import json
 import math
+import sys
 from pathlib import Path
 from typing import Any
 
 import numpy as np
 
 from torchclinic.core.utils import fmt_bytes, fmt_num
+
+
+def _console(text: str) -> None:
+    """Keep Unicode in exports and cope with redirected legacy Windows streams."""
+    try:
+        print(text)
+    except UnicodeEncodeError:
+        encoding = getattr(sys.stdout, "encoding", None) or "ascii"
+        readable = text.replace("≥", ">=").replace("≤", "<=").replace("—", "-")
+        print(readable.encode(encoding, errors="backslashreplace").decode(encoding))
 
 
 def to_jsonable(o: Any) -> Any:
@@ -165,7 +176,7 @@ class AnalysisResult:
             L.append(f"  [stage error] {e['stage']}: {e['error']}")
         text = "\n".join(L)
         if print_out:
-            print(text)
+            _console(text)
         return text
 
     def recommendations(self, print_out: bool = True) -> list[dict[str, Any]]:
@@ -173,11 +184,11 @@ class AnalysisResult:
         if print_out:
             for r in recs:
                 ver = " [needs verification]" if r["needs_verification"] else ""
-                print(
+                _console(
                     f"#{r['priority']} [{r['category']}] {r['title']}  (evidence={r['evidence']}, "
                     f"effect={r['effect_kind']}, risk={r['risk']}, effort={r['effort']}){ver}"
                 )
-                print(
+                _console(
                     f"    problem: {r['problem']}\n    possible cause: {r['cause']}\n    action:  {r['action']}\n"
                     f"    effect:  {r['expected_effect']}\n    risks:   {r['risks']}"
                 )
@@ -188,7 +199,7 @@ class AnalysisResult:
         """Print measurements, caveats and next steps."""
         self.summary()
         for note in self.data.get("notes", []):
-            print(f"Note: {note}")
+            _console(f"Note: {note}")
         self.recommendations()
 
     def save(self, path: str | Path) -> Path:
