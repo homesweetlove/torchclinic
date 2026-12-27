@@ -93,8 +93,8 @@ def build_recommendations(r: dict[str, Any]) -> list[dict[str, Any]]:
         recs.append(
             _rec(
                 "bottleneck",
-                f"{typ}-bound bottleneck in {row['layer']}",
-                f"{row['layer']} takes {row['share_mean'] * 100:.1f}% of forward time "
+                f"Inspect {row['layer']} · possible {typ} constraint",
+                f"{row['layer']} takes {row['share_mean'] * 100:.1f}% of hooked forward time "
                 f"(95% CI {row['share_ci'][0] * 100:.1f}–{row['share_ci'][1] * 100:.1f}%).",
                 {
                     "compute": "arithmetic dominates (roofline compute floor is largest)",

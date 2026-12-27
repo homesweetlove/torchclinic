@@ -57,7 +57,7 @@ class _Stamp:
         self.event = None
         if device.type == "cuda":
             self.event = torch.cuda.Event(enable_timing=True)
-            self.event.record()
+            self.event.record(torch.cuda.current_stream(device))
 
 
 def _elapsed_ms(a: _Stamp, b: _Stamp) -> tuple[float, float]:
@@ -180,11 +180,11 @@ class LayerTimer:
             if rec["end"] is None:
                 rec["end"] = _Stamp(dev)
 
-        out_nodes[0].register_prehook(on_start)
+        self.handles.append(out_nodes[0].register_prehook(on_start))
         if in_nodes:
-            in_nodes[0].register_prehook(on_end)
+            self.handles.append(in_nodes[0].register_prehook(on_end))
         else:
-            out_nodes[0].register_hook(on_end)
+            self.handles.append(out_nodes[0].register_hook(on_end))
         self._bw_pending.append(rec)
 
     # -- lifecycle -----------------------------------------------------------

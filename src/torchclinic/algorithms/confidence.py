@@ -40,7 +40,9 @@ def bootstrap_shares(samples: np.ndarray, reps: int = 500, seed: int = 0, block:
     rng = np.random.default_rng(seed)
     block = block or max(1, int(round(n ** (1 / 3))))
     idx = block_bootstrap_indices(n, reps, block, rng)
-    return samples[idx].mean(axis=1)
+    # Bound the advanced-indexing temporary for large module trees.
+    chunk = max(1, 8_388_608 // max(1, samples.nbytes))
+    return np.concatenate([samples[idx[i : i + chunk]].mean(axis=1) for i in range(0, reps, chunk)])
 
 
 def rank_stability(samples: np.ndarray, k: int, reps: int = 500, seed: int = 0) -> dict[str, np.ndarray]:

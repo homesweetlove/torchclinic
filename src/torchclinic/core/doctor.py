@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import contextlib
+import itertools
 import time
 import warnings
 from collections.abc import Callable, Iterable
@@ -12,7 +13,7 @@ import numpy as np
 import torch
 from torch import nn
 
-from torchclinic.algorithms.bottleneck import detect
+from torchclinic.algorithms.bottleneck import detect, qualify_alerts
 from torchclinic.algorithms.efficiency import analyze_efficiency
 from torchclinic.analyzers.activation import ActivationAnalyzer
 from torchclinic.analyzers.gradient import TrainingMonitor
@@ -117,11 +118,13 @@ class Doctor:
             raise TypeError(f"Doctor expects a torch.nn.Module, got {type(model).__name__}")
         self.model = model
         self.config = config or AnalysisConfig()
-        params = list(model.parameters())
+        params = [*model.parameters(), *model.buffers()]
         devs = {p.device for p in params}
         if len(devs) > 1:
-            raise ValueError(f"model parameters live on several devices {devs}; multi-device models are not supported")
+            raise ValueError(f"model parameters or buffers live on several devices {devs}; multi-device models are not supported")
         self.device = torch.device(device) if device is not None else (params[0].device if params else torch.device("cpu"))
+        if self.device.type == "cuda" and self.device.index is None and torch.cuda.is_available():
+            self.device = torch.device("cuda", torch.cuda.current_device())
         if params and params[0].device != self.device:
             raise ValueError(f"model is on {params[0].device} but device={self.device} was requested; move the model first")
         self.name = name or type(model).__name__
@@ -144,11 +147,14 @@ class Doctor:
         loss_fn: Callable[[Any], torch.Tensor] | None = None,
         batch_sizes: list[int] | None = None,
         trials: bool = True,
+        inference_only: bool = False,
         input_fn: Callable[[Any], Any] | None = None,
     ) -> AnalysisResult:
         cfg = self.config
         warmup = cfg.warmup if warmup is None else warmup
         iterations = cfg.iterations if iterations is None else iterations
+        if warmup < 0:
+            raise ValueError("warmup must be >= 0")
         if iterations < 2:
             raise ValueError("iterations must be >= 2 for distribution statistics")
         if sample_input is None:
@@ -160,6 +166,7 @@ class Doctor:
         t_start = time.time()
         data: dict[str, Any] = {
             "model_name": self.name,
+            "inference_only": inference_only,
             "config": cfg.to_dict(),
             "warmup": warmup,
             "iterations": iterations,
@@ -185,8 +192,25 @@ class Doctor:
 
             return cm()
 
-        with ModelStateGuard(self.model):
+        if inference_only:
+            data["notes"] = [
+                "Inference only. No backward, saved-for-backward measurement or optimization trials.",
+                "Module hooks may change execution paths. Types are hypotheses. Validate with representative inputs.",
+            ]
+        device_context = torch.cuda.device(dev) if dev.type == "cuda" else contextlib.nullcontext()
+        with device_context, ModelStateGuard(self.model, inference_only=inference_only, device=dev):
             self.model.eval()
+            if inference_only:
+                try:
+                    with torch.inference_mode():
+                        call_model(self.model, x)
+                except torch.cuda.OutOfMemoryError:
+                    raise
+                except Exception as exc:
+                    raise ValueError(
+                        f"Forward failed. Check sample_input shape, dtype and arguments (tuple for positional, dict for keywords): {exc}"
+                    ) from exc
+            lat: dict[str, Any] = {}
             with stage("structure"):
                 data["structure"] = analyze_structure(self.model, x)
             with stage("latency"):
@@ -194,7 +218,7 @@ class Doctor:
                 data["latency"] = {k: v for k, v in lat.items()}
                 bs = data["batch_size"]
                 data["throughput"] = {"samples_per_s": bs / (lat["p50"] / 1e3), "kind": "measured", "batch": bs}
-            trainable = any(p.requires_grad for p in self.model.parameters())
+            trainable = not inference_only and any(p.requires_grad for p in self.model.parameters())
             if trainable and any(isinstance(m, nn.RNNBase) for m in self.model.modules()):
                 data.setdefault("notes", []).append(
                     "RNN modules are put in train mode during backward-based stages (latency_train, backward_timing, "
@@ -218,7 +242,7 @@ class Doctor:
                     hooked = float(np.median(root))
                     data["hook_overhead"] = {
                         "hooked_root_ms_p50": hooked,
-                        "unhooked_ms_p50": lat["p50"],
+                        "unhooked_ms_p50": lat.get("p50"),
                         "overhead_ratio": hooked / lat["p50"] - 1 if lat.get("p50") else None,
                         "kind": "measured",
                     }
@@ -261,7 +285,7 @@ class Doctor:
                 with stage("activations"):
                     aa = ActivationAnalyzer(self.model, cfg, dev)
                     fn = input_fn or matching_input_fn(sample_input)
-                    batches = [x] + ([] if extra_batches is None else list(extra_batches))
+                    batches = itertools.chain((x,), () if extra_batches is None else extra_batches)
                     aa.observe(batches, move=lambda b: move_to(fn(b) if b is not x else b, dev))
                     data["activations"] = aa.results()
             if "_share_matrix" in data:
@@ -276,6 +300,12 @@ class Doctor:
                         reps=cfg.bootstrap,
                         seed=cfg.seed,
                     )
+                    if inference_only and lat:
+                        bn = data["bottlenecks"]
+                        qualify_alerts(bn, data["hook_overhead"])
+                        data["notes"].append(
+                            f"Alert requires lower CI ≥ {bn['alert_threshold']:.1%} and time above {bn['hook_floor_ms']:.4f} ms estimated hook cost. Container root excluded when children run."
+                        )
             with stage("efficiency"):
                 data["efficiency"] = analyze_efficiency(
                     data.get("structure", {}),
@@ -284,7 +314,7 @@ class Doctor:
                     data.get("census"),
                     data.get("device_peaks"),
                 )
-            if trials:
+            if trials and not inference_only:
                 with stage("trials"):
                     data["trials"] = run_trials(
                         self.model,
@@ -299,8 +329,17 @@ class Doctor:
                 data["stability"] = self._monitor.summary()
             with stage("recommendations"):
                 data["recommendations"] = build_recommendations(data)
-        if dev.type == "cuda":
-            torch.cuda.empty_cache()
+                if inference_only:
+                    for rec in data["recommendations"]:
+                        rec["expected_effect"] = "Unverified. Compare latency and output quality on a copy."
+                        rec["effect_kind"] = "unverified"
+                        rec["needs_verification"] = True
+                        rec["priority_proxy"] = rec.pop("benefit")
+                    for group in data.get("efficiency", {}).get("groups", []):
+                        group.pop("est_saving_ms", None)
+                        group.pop("est_saving_share", None)
+        if inference_only and not lat:
+            raise RuntimeError(f"Unable to measure forward latency. Check model execution and inputs: {data.get('errors')}")
         data["stage_seconds"] = stage_times
         data["analysis_seconds"] = time.time() - t_start
         return AnalysisResult(data)

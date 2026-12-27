@@ -111,7 +111,6 @@ def dynamic_memory(
     rss0 = _rss()
     if cuda:
         torch.cuda.synchronize(device)
-        torch.cuda.empty_cache()
         base = torch.cuda.memory_allocated(device)
         torch.cuda.reset_peak_memory_stats(device)
         with torch.inference_mode():

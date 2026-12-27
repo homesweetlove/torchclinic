@@ -167,3 +167,24 @@ def baseline_rankings(
     if single_iter:
         out["exclusive_time_single"] = rank_by({n: single_iter.get(n, {}).get("exclusive", 0.0) for n in names})
     return out
+
+
+def qualify_alerts(result: dict[str, Any], overhead: dict[str, Any]) -> None:
+    """Apply the inference alert policy without changing raw MMBD ranking or CIs."""
+    rows = result["ranking"]
+    count = sum(row["layer"] != "(root)" for row in rows)
+    threshold = max(result["tau"], 1.5 / count if 2 <= count <= 10 else 0.0)
+    floor = max(0.0, overhead["hooked_root_ms_p50"] - overhead["unhooked_ms_p50"]) / max(1, count)
+    result.update(raw_flagged=result["flagged"], alert_threshold=threshold, hook_floor_ms=floor)
+    for row in rows:
+        row["raw_flagged"] = row["flagged"]
+        reason = None
+        if row["layer"] == "(root)" and count:
+            reason = "Container includes instrumentation and functional work"
+        elif row["share_ci"][0] < threshold:
+            reason = "Lower share bound below alert threshold"
+        elif row["exclusive_ms"] <= floor:
+            reason = "Within estimated hook cost"
+        row["withheld_reason"] = reason
+        row["flagged"] = reason is None
+    result["flagged"] = [row["layer"] for row in rows if row["flagged"]]

@@ -79,7 +79,7 @@ class AnalysisResult:
                     "flops_pointwise": c.get("flops_pointwise"),
                     "bytes_read": c.get("bytes_read"),
                     "bytes_written": c.get("bytes_written"),
-                    "saved_activation_bytes": c.get("saved_bytes"),
+                    "saved_activation_bytes": None if d.get("inference_only") else c.get("saved_bytes"),
                     "copy_bytes": c.get("copy_bytes"),
                     "xfer_bytes": c.get("xfer_bytes"),
                     "ops": c.get("ops"),
@@ -114,7 +114,7 @@ class AnalysisResult:
             L.append(
                 f"forward FLOPs: {fmt_num(tot['flops'])} (MACs {fmt_num(tot['flops'] / 2)}) "
                 f"+ pointwise {fmt_num(tot['flops_pointwise'])}; traffic est. "
-                f"{fmt_bytes(tot['bytes_read'] + tot['bytes_written'])}; saved activations {fmt_bytes(tot['saved_bytes'])}"
+                f"{fmt_bytes(tot['bytes_read'] + tot['bytes_written'])}; saved activations {fmt_bytes(None if d.get('inference_only') else tot['saved_bytes'])}"
             )
             if cen.get("unsupported_ops"):
                 L.append(f"ops without FLOP formula: {', '.join(list(cen['unsupported_ops'])[:8])}")
@@ -142,15 +142,15 @@ class AnalysisResult:
                 f"memory: params {fmt_bytes(mem['static']['parameters']['value'])}, inference peak {v('inference_peak_allocated')}, "
                 f"train peak {v('train_peak_allocated')}, reserved {v('reserved')}"
             )
-            L.append(f"  note: {d.get('memory_model_note')}")
+            L.append(f"  process RSS {v('process_rss')}; output {v('output_bytes')}. {d.get('memory_model_note')}")
         bn = d.get("bottlenecks")
         if bn:
-            L.append(f"top layers by exclusive time (flag: CI-low share >= {bn['tau']:.0%}):")
+            L.append(f"top layers by exclusive time (minimum CI-low share {bn.get('alert_threshold', bn['tau']):.1%}):")
             for r in bn["ranking"][:top]:
                 L.append(
                     f"  {r['rank']:>2}. {r['layer'][:40]:40s} {r['share_mean'] * 100:5.1f}% "
                     f"[{r['share_ci'][0] * 100:4.1f},{r['share_ci'][1] * 100:4.1f}] {r['exclusive_ms']:.4f} ms "
-                    f"type={r['type']:<9s} {'FLAG' if r['flagged'] else '    '} evidence={r['evidence']}"
+                    f"hypothesis={r['type']:<9s} {'FLAG' if r['flagged'] else '    '} evidence={r['evidence']}"
                 )
         act = d.get("activations")
         if act:
@@ -178,12 +178,23 @@ class AnalysisResult:
                     f"effect={r['effect_kind']}, risk={r['risk']}, effort={r['effort']}){ver}"
                 )
                 print(
-                    f"    problem: {r['problem']}\n    cause:   {r['cause']}\n    action:  {r['action']}\n"
+                    f"    problem: {r['problem']}\n    possible cause: {r['cause']}\n    action:  {r['action']}\n"
                     f"    effect:  {r['expected_effect']}\n    risks:   {r['risks']}"
                 )
         return recs
 
     # ------------------------------------------------------------------ export
+    def show(self) -> None:
+        """Print measurements, caveats and next steps."""
+        self.summary()
+        for note in self.data.get("notes", []):
+            print(f"Note: {note}")
+        self.recommendations()
+
+    def save(self, path: str | Path) -> Path:
+        """Write HTML, JSON or CSV according to the file extension."""
+        return self.export(path)
+
     def to_dict(self) -> dict[str, Any]:
         return to_jsonable(self.data)
 
@@ -192,17 +203,17 @@ class AnalysisResult:
         p.parent.mkdir(parents=True, exist_ok=True)
         suf = p.suffix.lower()
         if suf == ".json":
-            p.write_text(json.dumps(self.to_dict(), indent=1))
+            p.write_text(json.dumps(self.to_dict(), indent=1, allow_nan=False), encoding="utf-8")
         elif suf == ".csv":
             rows = self.layer_table()
-            with p.open("w", newline="") as f:
+            with p.open("w", newline="", encoding="utf-8") as f:
                 w = csv.DictWriter(f, fieldnames=list(rows[0]) if rows else ["layer"])
                 w.writeheader()
                 w.writerows(rows)
         elif suf in (".html", ".htm"):
             from torchclinic.visualization.html import render_html
 
-            p.write_text(render_html(self))
+            p.write_text(render_html(self), encoding="utf-8")
         else:
             raise ValueError(f"unsupported export format {suf!r}; use .json, .csv or .html")
         return p

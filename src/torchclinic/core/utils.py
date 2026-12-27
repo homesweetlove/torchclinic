@@ -5,9 +5,11 @@ from __future__ import annotations
 import contextlib
 import copy
 import math
+import random
 from collections.abc import Iterator, Mapping, Sequence
 from typing import Any
 
+import numpy as np
 import torch
 from torch import nn
 
@@ -114,20 +116,34 @@ class ModelStateGuard:
     the buffer object.  Weights are not copied (analysis never steps an
     optimizer on the original model); tests check them by checksum."""
 
-    def __init__(self, model: nn.Module) -> None:
+    def __init__(self, model: nn.Module, *, inference_only: bool = False, device: torch.device | None = None) -> None:
         self.model = model
+        self.device = device or model_device(model)
+        self.inference_only = inference_only
 
     def __enter__(self) -> ModelStateGuard:
+        self.python_rng = random.getstate()
+        self.numpy_rng = np.random.get_state()
+        self.cpu_rng = torch.get_rng_state()
+        self.cuda_rng = torch.cuda.get_rng_state(self.device) if self.device.type == "cuda" else None
         self.modes = {m: m.training for m in self.model.modules()}
         self.req = {p: p.requires_grad for p in self.model.parameters()}
-        self.grads = {p: (None if p.grad is None else p.grad.detach().clone()) for p in self.model.parameters()}
+        self.grads = {p: p.grad for p in self.model.parameters()}
         self.buffers: list[tuple[nn.Module, str, torch.Tensor | None, torch.Tensor | None]] = []
         for m in self.model.modules():
             for name, b in m._buffers.items():
                 self.buffers.append((m, name, b, None if b is None else b.detach().clone()))
+        if not self.inference_only:
+            for p in self.grads:
+                p.grad = None  # backward must never accumulate into the caller's tensors
         return self
 
     def __exit__(self, *exc: Any) -> None:
+        random.setstate(self.python_rng)
+        np.random.set_state(self.numpy_rng)
+        torch.set_rng_state(self.cpu_rng)
+        if self.cuda_rng is not None:
+            torch.cuda.set_rng_state(self.cuda_rng, self.device)
         for m, mode in self.modes.items():
             m.training = mode
         for p, r in self.req.items():

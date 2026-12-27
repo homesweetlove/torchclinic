@@ -10,3 +10,6 @@ Priority findings:
 3. RNG, existing gradient aliases, event device, failed forward handling, unbounded bootstrap temporary and unavailable CPU peaks need explicit handling. Exports should use UTF-8, escape supplied strings and avoid external resources.
 4. Installation currently emphasizes source and torchvision. Keep torch and numpy (used throughout), isolate RSS, provide an installed-wheel smoke test, add cross-platform CI and protect releases.
 5. The old static report has SVGs but lacks a latency distribution, module filter and explicit uncertainty overview. Reuse its detailed tables.
+
+## Inference API and engine
+Baseline CPU 66 passed, 3 CUDA skips. The five public API tests failed before implementation and passed afterwards. Engine suite 74 passed, 3 CUDA skips. mypy found no errors in 32 package files. Existing MMBD remains the comparator. The quick path adds alert qualification, state restoration and a bounded bootstrap temporary.
