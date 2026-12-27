@@ -136,6 +136,11 @@ def render_html(result: Any) -> str:
         threshold = bn.get("alert_threshold", bn["tau"])
         delta = d.get("hook_overhead", {}).get("overhead_ratio")
         overhead = f"Hook delta {delta:+.1%}." if delta is not None else "Hook delta unavailable."
+        ci = d.get("hook_overhead", {}).get("overhead_ratio_ci95")
+        if ci:
+            overhead += f" Within-run 95% CI [{ci[0]:+.1%}, {ci[1]:+.1%}] excludes between-run drift."
+        elif delta is not None:
+            overhead += " Within-run 95% CI unavailable (needs 10 valid passes per stage and 100 resamples)."
         parts.append(
             "<div id='ranking' class='row'><h2>Module ranking</h2><label><input type='checkbox' id='alerts'> Alerts only</label>"
             "<input id='filter' type='search' aria-label='Filter by module' placeholder='Filter modules'></div>"

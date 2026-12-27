@@ -14,6 +14,7 @@ import torch
 from torch import nn
 
 from torchclinic.algorithms.bottleneck import detect, qualify_alerts
+from torchclinic.algorithms.confidence import hook_interval
 from torchclinic.algorithms.efficiency import analyze_efficiency
 from torchclinic.analyzers.activation import ActivationAnalyzer
 from torchclinic.analyzers.gradient import TrainingMonitor
@@ -271,6 +272,9 @@ class Doctor:
                     hooked = float(np.median(root))
                     data["hook_overhead"] = {
                         "hooked_root_ms_p50": hooked,
+                        "hooked_root_times_ms": root.tolist(),
+                        "overhead_ratio_ci95": hook_interval(root, lat.get("times_ms", []), cfg.bootstrap, cfg.seed),
+                        "ci_method": "Independent moving-block bootstrap of median ratios within one run. Excludes between-run drift.",
                         "unhooked_ms_p50": lat.get("p50"),
                         "overhead_ratio": hooked / lat["p50"] - 1 if lat.get("p50") else None,
                         "kind": "measured",

@@ -99,7 +99,9 @@ def static_memory(
             )
     else:
         out["optimizer_state_adam_estimate"] = _q(
-            2 * out["trainable_parameters"]["value"], "estimated", "if trained with Adam/AdamW (2 fp32 moments per parameter)"
+            2 * out["trainable_parameters"]["value"],
+            "estimated",
+            "if trained with Adam/AdamW (two moments at parameter precision)",
         )
     return out
 
@@ -123,6 +125,8 @@ def dynamic_memory(
     retained-tensor check.  The model's gradients are restored by the caller."""
     cuda = device.type == "cuda"
     res: dict[str, Any] = {}
+    if cuda and (type(repeats) is not int or repeats < 1):
+        raise ValueError("repeats must be a positive integer")
     before_attrs = _detached_tensor_attrs(model)
     rss0 = _rss()
     if cuda:
@@ -153,7 +157,9 @@ def dynamic_memory(
                 allocs.append(torch.cuda.memory_allocated(device))
         res["inference_alloc_series"] = allocs
         res["inference_alloc_growth"] = _q(
-            allocs[-1] - allocs[0], "measured", "growth of allocated bytes over repeated inference calls (0 expected)"
+            allocs[-1] - allocs[0] if len(allocs) >= 2 else None,
+            "measured",
+            "Growth requires two or more inference calls (0 expected)",
         )
         if train_step and any(p.requires_grad for p in model.parameters()):
             from torchclinic.profilers.timing import _default_loss
@@ -221,10 +227,10 @@ def batch_scaling(
     rows: list[dict[str, Any]] = []
     for bs in batch_sizes:
         try:
-            x = make_inputs(bs)
             torch.cuda.synchronize(device)
             base = torch.cuda.memory_allocated(device)
             torch.cuda.reset_peak_memory_stats(device)
+            x = make_inputs(bs)  # include allocating the resized inputs in the peak
             if train:
                 with torch.enable_grad():
                     out = call_model(model, x)
@@ -241,15 +247,18 @@ def batch_scaling(
             break
     ok = [r for r in rows if r["ok"]]
     fit = None
-    if len(ok) >= 2:
+    if len({r["batch"] for r in ok}) >= 2:
         b, a = np.polyfit([r["batch"] for r in ok], [r["peak_bytes"] for r in ok], 1)
         free, _ = torch.cuda.mem_get_info(device)
+        # A flat series can have a tiny positive fitted slope from roundoff.
+        increasing = b > 0 and len({r["peak_bytes"] for r in ok}) > 1
+        estimate = max(0, int((free * 0.9 - a) / b)) if increasing and len(ok) == len(rows) else None
         fit = {
             "intercept_bytes": float(a),
             "bytes_per_sample": float(b),
-            "est_max_batch_in_free_memory": int((free * 0.9 - a) / b) if b > 0 else None,
+            "est_max_batch_in_free_memory": estimate,
             "kind": "estimated",
-            "note": "linear extrapolation; allocator fragmentation not modelled",
+            "note": "Includes resized inputs. No extrapolation after OOM or flat growth. Fragmentation not modelled.",
         }
     return {"available": True, "rows": rows, "fit": fit, "mode": "train" if train else "inference"}
 

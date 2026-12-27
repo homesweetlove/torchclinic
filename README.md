@@ -34,7 +34,11 @@ report.save("report.json")
 ```
 
 Open report.html locally. Replace the model and input with your own. A tuple or list supplies positional arguments. A dictionary supplies keyword arguments. Use a representative batch. Runtime depends on hardware and model size.
-For long runs, pass `verbose=True` to `diagnose` to see each stage. When activation evidence is insufficient, the report hides removal estimates. Raw JSON observations remain available for research.
+For long runs, pass `verbose=True` to `diagnose` to see each stage.
+
+For a first look, use `torchclinic.diagnose(model, sample_input, fast=True)` or `torchclinic analyze --fast` with your model and input shape. Fast mode runs inference only, with 3 warm-ups and 10 timed passes **per stage**. Standard Python diagnosis uses 30 passes. Explicit counts take precedence. Confirm rankings and tail latency with a standard run.
+
+The hook delta compares the median hooked root duration with the median unhooked latency. Its 95% interval resamples contiguous blocks independently in each series (at least 10 valid timings each and 100 resamples). It excludes drift between runs and cannot establish a speedup. With insufficient evidence, exported removal fractions are `null`. Raw observations remain in `report.data`.
 
 ## Reading the result
 

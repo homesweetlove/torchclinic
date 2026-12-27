@@ -11,10 +11,18 @@ from torchclinic.core.utils import first_tensor
 
 
 def diagnose(
-    model: nn.Module, sample_input: Any, *, warmup: int = 3, iterations: int = 30, verbose: bool = False
+    model: nn.Module,
+    sample_input: Any,
+    *,
+    warmup: int = 3,
+    iterations: int | None = None,
+    verbose: bool = False,
+    fast: bool = False,
+    seed: int = 0,
 ) -> AnalysisResult:
     """Profile a representative inference batch. Tuples/lists unpack as args, mappings as kwargs.
 
+    fast=True defaults to 10 passes per stage instead of 30. An explicit iterations value wins.
     Set verbose=True for stage progress. Runs trusted model code repeatedly. Use Doctor for training or comparison trials.
     """
     if not isinstance(model, nn.Module):
@@ -22,11 +30,21 @@ def diagnose(
     sample = first_tensor(sample_input)
     if sample is None:
         raise ValueError("Include a tensor in sample_input (Tensor, tuple/list of arguments or dict of keywords).")
+    if type(fast) is not bool:
+        raise TypeError("fast must be True or False")
+    if iterations is None:
+        iterations = 10 if fast else 30
     if any(type(v) is not int for v in (warmup, iterations)):
         raise ValueError("warmup and iterations must be integers")
-    cfg = AnalysisConfig(warmup=warmup, iterations=iterations, max_channels_for_similarity=0)
+    cfg = AnalysisConfig(seed=seed, warmup=warmup, iterations=iterations, max_channels_for_similarity=0)
     device = None if any(True for _ in model.parameters()) or any(True for _ in model.buffers()) else sample.device
     doctor = Doctor(model, cfg, device=device, verbose=verbose)
     if doctor.device.type not in {"cpu", "cuda"}:
         raise ValueError("Use a CPU or CUDA model for synchronized timing. Move the model and inputs first.")
-    return doctor.analyze(sample_input, trials=False, inference_only=True)
+    report = doctor.analyze(sample_input, trials=False, inference_only=True)
+    report.data["fast"] = fast
+    if fast:
+        report.data["notes"].insert(
+            0, "Fast mode. Short runs can destabilize rankings and tail latency. Confirm with a standard run."
+        )
+    return report

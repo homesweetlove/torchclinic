@@ -127,6 +127,8 @@ class AnalysisResult:
         L.append(f"TorchClinic report — {d.get('model_name')}")
         if d.get("errors"):
             L.append("Partial report. Failed stages: " + ", ".join(e["stage"] for e in d["errors"]))
+        if d.get("fast"):
+            L.append("Fast mode · confirm rankings and tail latency with a standard run")
         dev = d.get("device", {})
         L.append(f"device: {dev.get('name')} ({dev.get('type')}, {dev.get('memory_model', '')})")
         s = d.get("structure")
@@ -158,6 +160,11 @@ class AnalysisResult:
         ho = d.get("hook_overhead")
         if ho and ho.get("overhead_ratio") is not None:
             L.append(f"layer-timing hook overhead: {ho['overhead_ratio'] * 100:+.1f}% on root forward")
+            ci = ho.get("overhead_ratio_ci95")
+            if ci:
+                L.append(f"  within-run 95% CI [{ci[0]:+.1%}, {ci[1]:+.1%}] (excludes between-run drift)")
+            else:
+                L.append("  within-run 95% CI unavailable (needs 10 valid passes per stage and 100 resamples)")
         mem = d.get("memory") or {}
         dyn = mem.get("dynamic", {})
         if dyn:
@@ -228,7 +235,17 @@ class AnalysisResult:
         return self.export(path)
 
     def to_dict(self) -> dict[str, Any]:
-        return to_jsonable({k: v for k, v in self.data.items() if k not in ("_single_iter", "_share_matrix")})
+        data = to_jsonable({k: v for k, v in self.data.items() if k not in ("_single_iter", "_share_matrix")})
+        # Only redact the exported copy. Preserve raw observations for research callers.
+        layers = (data.get("activations") or {}).get("layers", {})
+        for layer in layers.values():
+            if not layer.get("evidence_sufficient"):
+                layer["removable_fraction"] = None
+                layer["removable_units"] = None
+        for group in (data.get("efficiency") or {}).get("groups", []):
+            if group.get("evidence", "insufficient") == "insufficient":
+                group["removable_fraction"] = None
+        return data
 
     def export(self, path: str | Path) -> Path:
         p = Path(path)

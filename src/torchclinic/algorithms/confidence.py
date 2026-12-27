@@ -103,3 +103,27 @@ def calibration_table(stabilities: list[float], correct: list[bool], bins: int =
         ece += m.sum() / len(s) * abs(acc - conf)
         rows.append({"bin": f"[{edges[i]:.1f},{edges[i + 1]:.1f}]", "n": int(m.sum()), "mean_stability": conf, "accuracy": acc})
     return {"bins": rows, "ece": float(ece), "n": int(len(s))}
+
+
+def hook_interval(hooked: np.ndarray, baseline: list[float], reps: int, seed: int) -> list[float] | None:
+    """Within-run percentile CI. The two passes are sequential, not paired."""
+    base = np.asarray(baseline, dtype=float)
+    if reps < 100 or min(len(hooked), len(base)) < 10:
+        return None
+    rng = np.random.default_rng(seed)
+
+    def medians(series: np.ndarray) -> np.ndarray:
+        n = len(series)
+        block = round(n ** (1 / 3))
+        chunk = max(1, 8388608 // (32 * n))
+        values = np.empty(reps)
+        for start in range(0, reps, chunk):
+            stop = min(reps, start + chunk)
+            indices = block_bootstrap_indices(n, stop - start, block, rng)
+            values[start:stop] = np.median(series[indices], axis=1)
+        return values
+
+    if any(not np.all(np.isfinite(x) & (x > 0)) for x in (base, hooked)):
+        return None
+    bounds = np.percentile(medians(hooked) / medians(base) - 1, [2.5, 97.5])
+    return [float(v) for v in bounds]

@@ -2,6 +2,10 @@
 
 ## 0.2.0 (unreleased)
 
+- Add opt-in fast inference (`fast=True`, CLI `--fast`) and within-run bootstrap intervals for median hook overhead.
+- Export null removal estimates when evidence is insufficient. Python callers can inspect original observations in `report.data`.
+- Include resized inputs in batch memory peaks and withhold extrapolation after allocation failure or flat measurements.
+
 - Add diagnose, show and save. The new inference path omits backward, copy trials and quadratic channel similarity. Doctor remains available.
 - Preserve raw MMBD flags and qualify quick alerts using share and estimated instrumentation cost. See benchmarks/README.md for tradeoffs, including regressions.
 - Restore random states and gradient references, reduce bootstrap scratch memory, and record events on the selected CUDA stream.

@@ -127,6 +127,8 @@ def overview(data: dict[str, Any]) -> str:
     s = data.get("structure", {})
     name = escape(str(data.get("model_name", "Model")))
     label = "Inference" if data.get("inference_only") else "Model analysis"
+    if data.get("fast"):
+        label += " · Fast mode"
     out = NAV + f"<header><div><small>{label} / {escape(str(dev.get('type', '')).upper())}</small><h1>{name}</h1>"
     if lat:
         out += f"<div class='muted'>Batch {data.get('batch_size')} · {lat['n']} passes · {data['warmup']} warm-ups</div>"

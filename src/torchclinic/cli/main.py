@@ -52,7 +52,7 @@ def cmd_analyze(a: argparse.Namespace) -> int:
     from torchclinic import AnalysisConfig, Doctor
 
     shape = _shape(a.input_shape)
-    if a.activation_batches < 0 or a.vocab < 1:
+    if (a.activation_batches is not None and a.activation_batches < 0) or a.vocab < 1:
         raise SystemExit("--activation-batches must be non-negative and --vocab must be positive")
     dtype = getattr(torch, a.dtype, None)
     if not isinstance(dtype, torch.dtype) or not dtype.is_floating_point:
@@ -71,24 +71,42 @@ def cmd_analyze(a: argparse.Namespace) -> int:
     else:
         x = torch.randn(shape, device=dev, dtype=dtype)
 
+    batches = 8 if a.activation_batches is None else a.activation_batches
+
     def extra() -> Iterator[torch.Tensor]:
-        for i in range(a.activation_batches):
+        for i in range(batches):
             g = torch.Generator(device="cpu").manual_seed(a.seed + i + 1)
             if a.input_dtype == "long":
                 yield torch.randint(0, a.vocab, shape, generator=g)
             else:
                 yield torch.randn(shape, generator=g).to(dtype)
 
-    cfg = AnalysisConfig(
-        mode=a.mode,
-        warmup=a.warmup,
-        iterations=a.iterations,
-        seed=a.seed,
-        activation_batches=a.activation_batches,
-        batch_scaling=tuple(_shape(a.batch_scaling)) if a.batch_scaling else (),
-    )
-    doc = Doctor(model, cfg, name=a.name or a.model, verbose=not a.quiet)
-    res = doc.analyze(x, extra_batches=extra(), trials=not a.no_trials)
+    if a.fast:
+        from torchclinic import diagnose
+
+        if a.mode != "standard" or a.batch_scaling or a.activation_batches is not None:
+            raise SystemExit("--fast is inference only. Omit --mode detailed, --batch-scaling and --activation-batches.")
+        res = diagnose(
+            model,
+            x,
+            fast=True,
+            seed=a.seed,
+            warmup=3 if a.warmup is None else a.warmup,
+            iterations=a.iterations,
+            verbose=not a.quiet,
+        )
+        res.data["model_name"] = a.name or a.model
+    else:
+        cfg = AnalysisConfig(
+            mode=a.mode,
+            warmup=10 if a.warmup is None else a.warmup,
+            iterations=50 if a.iterations is None else a.iterations,
+            seed=a.seed,
+            activation_batches=batches,
+            batch_scaling=tuple(_shape(a.batch_scaling)) if a.batch_scaling else (),
+        )
+        doc = Doctor(model, cfg, name=a.name or a.model, verbose=not a.quiet)
+        res = doc.analyze(x, extra_batches=extra(), trials=not a.no_trials)
     if "latency" not in res.data:
         res.summary()
         return 1
@@ -121,9 +139,10 @@ def main(argv: list[str] | None = None) -> int:
     an.add_argument("--dtype", default="float32")
     an.add_argument("--device", default="auto")
     an.add_argument("--mode", choices=["standard", "detailed"], default="standard")
-    an.add_argument("--warmup", type=int, default=10)
-    an.add_argument("--iterations", type=int, default=50)
-    an.add_argument("--activation-batches", type=int, default=8, help="extra random batches for activation statistics")
+    an.add_argument("--fast", action="store_true", help="Quick inference only, 3 warm-ups and 10 passes by default")
+    an.add_argument("--warmup", type=int)
+    an.add_argument("--iterations", type=int)
+    an.add_argument("--activation-batches", type=int, help="extra random batches for activation statistics")
     an.add_argument("--batch-scaling", default="", help="comma separated batch sizes for memory scaling")
     an.add_argument("--no-trials", action="store_true")
     an.add_argument("--seed", type=int, default=0)
