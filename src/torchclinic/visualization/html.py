@@ -10,6 +10,7 @@ from collections.abc import Sequence
 from typing import Any
 
 from torchclinic.core.utils import fmt_bytes, fmt_num
+from torchclinic.visualization.dashboard import SCRIPT, STYLE, overview
 
 CSS = """
 :root{--bg:#fbfbfa;--fg:#1d1f21;--muted:#6b6f76;--line:#d9dadc;--card:#ffffff;--bar:#3b6ea5;--bar2:#9aa9b8;
@@ -116,99 +117,42 @@ def _lines(series: dict[str, list[float | None]], title: str, logy: bool = True,
 
 def render_html(result: Any) -> str:
     d = result.data
-    dev = d.get("device", {})
-    env = d.get("environment", {})
     s = d.get("structure") or {}
-    lat = d.get("latency") or {}
     cen = d.get("census") or {}
-    mem = d.get("memory") or {}
     parts = [
-        f"<!doctype html><html lang='en'><head><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'>"
-        f"<title>TorchClinic report</title><style>{CSS}</style></head><body>"
+        "<!doctype html><html lang='en'><head><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'>"
+        f"<title>TorchClinic report</title><style>{CSS}{STYLE}</style></head><body>",
+        overview(d),
     ]
-    parts.append(f"<h1>TorchClinic report — {_e(d.get('model_name'))}</h1>")
-    parts.append(
-        f"<div class='muted'>device {_e(dev.get('name'))} · {_e(dev.get('memory_model', ''))} · torch {_e(env.get('torch'))} · "
-        f"CUDA {_e(env.get('torch_cuda'))} · driver {_e(env.get('driver'))} · torchclinic {_e(env.get('torchclinic'))}</div>"
-    )
-    kv = []
-    if s:
-        kv += [
-            ("parameters", fmt_num(s.get("total_params"))),
-            ("trainable", fmt_num(s.get("trainable_params"))),
-            ("param memory", fmt_bytes(s.get("param_bytes"))),
-        ]
-    if cen:
-        kv += [("forward FLOPs", fmt_num(cen["total"]["flops"])), ("MACs", fmt_num(cen["total"]["flops"] / 2))]
-    if lat:
-        kv += [
-            ("latency p50", f"{lat['p50']:.3f} ms"),
-            ("latency p95", f"{lat['p95']:.3f} ms"),
-            ("latency p99", f"{lat['p99']:.3f} ms"),
-            ("throughput", f"{d['throughput']['samples_per_s']:.1f}/s (bs {d.get('batch_size')})"),
-        ]
-    if d.get("latency_train"):
-        kv.append(("fwd+bwd p50", f"{d['latency_train']['p50']:.3f} ms"))
-    dyn = mem.get("dynamic", {})
-    for k, lab in (
-        ("inference_peak_allocated", "inference peak"),
-        ("train_peak_allocated", "train peak (no optim)"),
-        ("reserved", "reserved"),
-    ):
-        if (dyn.get(k) or {}).get("value") is not None:
-            kv.append((lab, fmt_bytes(dyn[k]["value"])))
-    parts.append(
-        "<div class='grid' style='margin-top:12px'>"
-        + "".join(f"<div class='kv'><b>{_e(v)}</b><span>{_e(k)}</span></div>" for k, v in kv)
-        + "</div>"
-    )
-    parts.append(
-        "<p class='muted'>All numbers are measured on this run unless marked <i>estimated</i>. "
-        f"{_e(d.get('memory_model_note', ''))}</p>"
-    )
-    # recommendations
-    recs = d.get("recommendations", [])
-    parts.append(f"<h2>Recommendations ({len(recs)})</h2>")
-    if not recs:
-        parts.append("<p class='muted'>No issues met the reporting criteria.</p>")
-    for r in recs:
-        ver = "<span class='tag weak'>needs verification</span>" if r.get("needs_verification") else ""
-        parts.append(
-            f"<div class='rec'><h3>#{r['priority']} {_e(r['title'])}</h3>"
-            f"<span class='tag'>{_e(r['category'])}</span> <span class='tag {_e(r['evidence'])}'>evidence: {_e(r['evidence'])}</span> "
-            f"<span class='tag'>effect: {_e(r['effect_kind'])}</span> <span class='tag'>risk {r['risk']}/3</span> "
-            f"<span class='tag'>effort {r['effort']}/3</span> {ver}"
-            f"<dl><dt>Problem</dt><dd>{_e(r['problem'])}</dd><dt>Cause</dt><dd>{_e(r['cause'])}</dd>"
-            f"<dt>Evidence</dt><dd><code>{_e(json.dumps(_short(r.get('evidence_detail')), default=str)[:400])}</code></dd>"
-            f"<dt>Action</dt><dd>{_e(r['action'])}</dd><dt>Expected effect</dt><dd>{_e(r['expected_effect'])}</dd>"
-            f"<dt>Risks</dt><dd>{_e(r['risks'])}</dd></dl></div>"
-        )
-    # bottlenecks
     bn = d.get("bottlenecks")
     if bn:
+        threshold = bn.get("alert_threshold", bn["tau"])
+        delta = d.get("hook_overhead", {}).get("overhead_ratio")
+        overhead = f"Hook delta {delta:+.1%}." if delta is not None else "Hook delta unavailable."
         parts.append(
-            f"<h2>Layer execution time (exclusive, forward)</h2><p class='muted'>Bars: mean share of root forward time; "
-            f"whiskers: 95% block-bootstrap CI over {bn['iterations']} iterations; red = flagged (CI lower bound ≥ {bn['tau']:.0%}).</p>"
+            "<div id='ranking' class='row'><h2>Module ranking</h2><label><input type='checkbox' id='alerts'> Alerts only</label>"
+            "<input id='filter' type='search' aria-label='Filter by module' placeholder='Filter modules'></div>"
+            f"<p class='sub'><span id='count' aria-live='polite'></span> · Exclusive share of hooked forward time · 95% bootstrap CI · {overhead}</p>"
+            f"<p class='sub'>Alert requires a lower bound ≥ {threshold:.1%}. "
+            + (
+                "Container root excluded when children run. Estimated hook floor " + f"{bn['hook_floor_ms']:.4f} ms."
+                if "hook_floor_ms" in bn
+                else ""
+            )
+            + "</p><div class='wrap' id='modules' tabindex='0'><table><tr><th>#</th><th>Module</th><th>Share</th><th>95% CI</th>"
+            "<th>Excl. ms</th><th>Host ms</th><th>CV</th><th>Hypothesis</th><th>Rank evidence</th><th>Floor/time</th><th>FLOP/B</th></tr>"
         )
-        rows = [
-            (r["layer"], r["share_mean"] * 100, r["share_ci"][0] * 100, r["share_ci"][1] * 100, r["flagged"])
-            for r in bn["ranking"][:20]
-        ]
-        parts.append(f"<div class='wrap'>{_hbar(rows, '%')}</div>")
-        parts.append(
-            "<h2>Bottleneck ranking</h2><div class='wrap'><table><tr><th>#</th><th>layer</th><th>share</th><th>95% CI</th>"
-            "<th>excl. ms</th><th>host ms</th><th>CV</th><th>type</th><th>explained</th><th>AI (FLOP/B)</th><th>evidence</th></tr>"
-        )
-        for r in bn["ranking"][:25]:
+        for r in bn["ranking"]:
             ai = r.get("arith_intensity")
             tagopen = "<span class='tag flag'>" if r["flagged"] else "<span class='tag'>"
             expl = "" if r.get("explained") is None else f"{r['explained'] * 100:.0f}%"
+            flag = "Alert · " if r["flagged"] else ""
             parts.append(
-                f"<tr><td>{r['rank']}</td><td>{_e(r['layer'])}</td><td class='n'>{r['share_mean'] * 100:.1f}%</td>"
+                f"<tr><td>{r['rank']}</td><td>{_e(r['layer'])}</td><td class='n'>{r['share_mean'] * 100:.1f}%<span class='track'><i style='width:{100 * r['share_mean']:.3f}%'></i></span></td>"
                 f"<td class='n'>{r['share_ci'][0] * 100:.1f}–{r['share_ci'][1] * 100:.1f}%</td><td class='n'>{r['exclusive_ms']:.4f}</td>"
                 f"<td class='n'>{(r.get('host_exclusive_ms') or 0):.4f}</td><td class='n'>{r['cv']:.2f}</td>"
-                f"<td>{tagopen}{_e(r['type'])}</span></td><td class='n'>{expl}</td>"
-                f"<td class='n'>{'' if ai is None else f'{ai:.2f}'}</td><td class='{_e(r['evidence'])}'>{_e(r['evidence'])}</td></tr>"
+                f"<td>{tagopen}{flag}{_e(r['type'])}</span></td><td class='{_e(r['evidence'])}'>{_e(r['evidence'])}</td><td class='n'>{expl}</td>"
+                f"<td class='n'>{'' if ai is None else f'{ai:.2f}'}</td></tr>"
             )
         parts.append("</table></div>")
         pk = d.get("device_peaks") or {}
@@ -216,8 +160,25 @@ def render_html(result: Any) -> str:
             f"<p class='muted'>Roofline reference ({_e(pk.get('kind'))}): {fmt_num(pk.get('flops'))}FLOP/s, "
             f"{fmt_bytes(pk.get('bandwidth'))}/s copy bandwidth.</p>"
         )
+    # recommendations
+    recs = d.get("recommendations", [])
+    parts.append(f"<h2 id='actions'>Recommendations ({len(recs)})</h2>")
+    if not recs:
+        parts.append("<p class='muted'>No issues met the reporting criteria.</p>")
+    for r in recs:
+        ver = "<span class='tag weak'>needs verification</span>" if r.get("needs_verification") else ""
+        parts.append(
+            f"<details class='rec'><summary>#{r['priority']} {_e(r['title'])}</summary>"
+            f"<span class='tag'>{_e(r['category'])}</span> <span class='tag {_e(r['evidence'])}'>evidence: {_e(r['evidence'])}</span> "
+            f"<span class='tag'>effect: {_e(r['effect_kind'])}</span> <span class='tag'>risk {r['risk']}/3</span> "
+            f"<span class='tag'>effort {r['effort']}/3</span> {ver}"
+            f"<dl><dt>Problem</dt><dd>{_e(r['problem'])}</dd><dt>Possible cause</dt><dd>{_e(r['cause'])}</dd>"
+            f"<dt>Evidence</dt><dd><code>{_e(json.dumps(_short(r.get('evidence_detail')), default=str)[:400])}</code></dd>"
+            f"<dt>Action</dt><dd>{_e(r['action'])}</dd><dt>Effect</dt><dd>{_e(r['expected_effect']) if r['effect_kind'] == 'measured' else 'Unverified. Benchmark on a copy.'}</dd>"
+            f"<dt>Risks</dt><dd>{_e(r['risks'])}</dd></dl></details>"
+        )
     # memory per layer
-    if cen:
+    if cen and not d.get("inference_only"):
         ex = cen.get("exclusive", {})
         rows = sorted(
             ((n, v.get("saved_bytes", 0) / 2**20, None, None, False) for n, v in ex.items() if v.get("saved_bytes")),
@@ -226,6 +187,7 @@ def render_html(result: Any) -> str:
         parts.append(
             "<h2>Saved activation memory per layer (autograd, MiB)</h2>" + f"<div class='wrap'>{_hbar(rows, ' MiB')}</div>"
         )
+    if cen:
         if cen.get("unsupported_ops"):
             parts.append(
                 "<p class='muted'>Ops without FLOP formula (FLOPs not counted): "
@@ -237,7 +199,7 @@ def render_html(result: Any) -> str:
     tr = d.get("trials")
     if tr:
         parts.append(
-            "<h2>What-if trials (on a model copy)</h2><table><tr><th>trial</th><th>p50 ms</th><th>speed-up / gain</th><th>output rel. err</th></tr>"
+            "<h2>What-if trials (on a model copy)</h2><div class='wrap'><table><tr><th>trial</th><th>p50 ms</th><th>speed-up / gain</th><th>output rel. err</th></tr>"
         )
         for k, v in tr.items():
             if "error" in v:
@@ -249,12 +211,12 @@ def render_html(result: Any) -> str:
                 f"<tr><td>{_e(k)}</td><td class='n'>{v.get('p50_ms', 0):.4f}</td><td class='n'>{'' if g is None else f'{g:.2f}x'}</td>"
                 f"<td class='n'>{'' if err is None else f'{err:.2e}'}</td></tr>"
             )
-        parts.append("</table>")
+        parts.append("</table></div>")
     # activations
     act = d.get("activations")
     if act and act.get("layers"):
         parts.append(
-            "<h2>Activation utilisation</h2><table><tr><th>layer</th><th>family</th><th>units</th><th>samples</th>"
+            "<h2>Activation utilisation</h2><div class='wrap'><table><tr><th>layer</th><th>family</th><th>units</th><th>samples</th>"
             "<th>sparsity</th><th>dead</th><th>constant</th><th>redundant</th><th>removable</th><th>fold stability</th><th>evidence ok</th></tr>"
         )
         for n, a in act["layers"].items():
@@ -268,7 +230,7 @@ def render_html(result: Any) -> str:
                 f"<td class='n'>{a['removable_fraction'] * 100:.1f}%</td><td class='n'>{'' if fs is None else f'{fs:.2f}'}</td>"
                 f"<td>{'yes' if a['evidence_sufficient'] else 'no'}</td></tr>"
             )
-        parts.append("</table><div style='display:flex;flex-wrap:wrap;gap:6px'>")
+        parts.append("</table></div><div style='display:flex;flex-wrap:wrap;gap:6px'>")
         for n, a in list(act["layers"].items())[:12]:
             h = a.get("hist") or {}
             parts.append(_hist(h.get("counts", []), h.get("edges", [0, 1]), n))
@@ -308,19 +270,35 @@ def render_html(result: Any) -> str:
                 f"<td class='n'>{_f4(r['fwd_exclusive_ms_mean'])}</td><td class='n'>{_f4(r['bwd_ms_mean'])}</td></tr>"
             )
         parts.append("</table></div>")
+    parts.append("<h2 id='method'>Environment &amp; limitations</h2>")
+    parts.append("<p>" + _e(d.get("memory_model_note", "")) + "</p>")
+    parts.append("<ul>" + "".join(f"<li>{_e(n)}</li>" for n in d.get("notes", [])) + "</ul>")
+    parts.append(
+        "<details><summary>Runtime and configuration</summary><code>"
+        + _e(
+            json.dumps(
+                {k: d.get(k) for k in ("device", "environment", "config", "warmup", "iterations", "latency_train", "memory")},
+                indent=2,
+                default=str,
+            )
+        )
+        + "</code></details>"
+    )
     parts.append(
         "<h2>Method notes and limitations</h2><ul>"
-        "<li>Layer times use CUDA events recorded in module hooks with one synchronisation per iteration; exclusive = inclusive − direct children.</li>"
+        "<li>CPU timing uses a host clock. CUDA layer times use events recorded in module hooks with one synchronisation per iteration; exclusive = inclusive − direct children.</li>"
         "<li>Backward layer times (if shown) are approximate: autograd-node hooks bracket each leaf module; parallel branches may interleave.</li>"
         "<li>Memory-traffic and roofline typing are estimates (no cache model, no fusion).</li>"
         "<li>Evidence levels are statistical-stability categories, not calibrated probabilities.</li>"
-        "<li>Pruning savings are estimates assuming cost ∝ channels; verify on a copy.</li></ul>"
+        "<li>Validate candidate optimizations against latency and accuracy on a copy.</li></ul>"
     )
     if d.get("errors"):
         parts.append(
             "<h2>Stage errors</h2><ul>" + "".join(f"<li>{_e(e['stage'])}: {_e(e['error'])}</li>" for e in d["errors"]) + "</ul>"
         )
-    parts.append(f"<p class='muted'>analysis time {d.get('analysis_seconds', 0):.1f} s</p></body></html>")
+    parts.append(
+        f"<p class='muted'>analysis time {d.get('analysis_seconds', 0):.1f} s</p><script>{SCRIPT}</script></body></html>"
+    )
     return "".join(parts)
 
 

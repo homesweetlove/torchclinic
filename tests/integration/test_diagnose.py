@@ -67,3 +67,18 @@ def test_boundaries():
         tc.diagnose(nn.Identity(), {})
     with pytest.raises(TypeError, match="Module"):
         tc.diagnose(None, torch.ones(1))
+
+
+def test_safe_render(tmp_path):
+    model = nn.Sequential()
+    model.add_module("<script>alert(1)</script>", nn.ReLU())
+    r = tc.diagnose(model, torch.ones(1, 3), iterations=2, warmup=0)
+    html = r.save(tmp_path / "report.html").read_text(encoding="utf-8")
+    assert "<script>alert" not in html and "&lt;script&gt;" in html
+    assert "Latency distribution" in html and "CUDA inference peak" in html
+    assert "process_rss" in html and "N/A" in html
+    assert all(x["category"] != "pruning" and "tensor cores" not in x["action"] for x in r["recommendations"])
+    assert all(x["effect_kind"] == "unverified" for x in r["recommendations"])
+    assert all(x["saved_activation_bytes"] is None for x in r.layer_table())
+    with pytest.raises(ValueError, match="unsupported export"):
+        r.save(tmp_path / "x.bin")

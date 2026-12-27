@@ -89,6 +89,11 @@ def build_recommendations(r: dict[str, Any]) -> list[dict[str, Any]]:
             continue
         typ = row["type"]
         action, effort = ACTION_BY_TYPE.get(typ, ACTION_BY_TYPE["unknown"])
+        if r.get("device", {}).get("type") == "cpu":
+            if typ == "compute":
+                action = "Use torch.profiler to identify the dominant CPU operator. Compare thread counts at a fixed batch size and check output quality."
+            elif typ == "overhead":
+                action = "Inspect Python loops and small operators with torch.profiler. Compare a vectorized version without hooks."
         expl = row.get("explained")
         recs.append(
             _rec(
@@ -276,7 +281,7 @@ def build_recommendations(r: dict[str, Any]) -> list[dict[str, Any]]:
         )
     # 4. utilisation / pruning (CEA) -------------------------------------------------------
     for g in (r.get("efficiency") or {}).get("groups", [])[:8]:
-        if g["removable_fraction"] < 0.05:
+        if r.get("inference_only") or g["removable_fraction"] < 0.05:
             continue
         recs.append(
             _rec(

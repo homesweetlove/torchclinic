@@ -1,0 +1,194 @@
+<!doctype html><html lang='en'><head><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'><title>TorchClinic report</title><style>
+:root{--bg:#fbfbfa;--fg:#1d1f21;--muted:#6b6f76;--line:#d9dadc;--card:#ffffff;--bar:#3b6ea5;--bar2:#9aa9b8;
+--flag:#b5462f;--ok:#2f7d4f;--warn:#a1701b;font-family:ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif}
+@media (prefers-color-scheme:dark){:root{--bg:#16181b;--fg:#e4e6e8;--muted:#9aa0a6;--line:#33373c;--card:#1d2024;
+--bar:#6d9ccf;--bar2:#56606b;--flag:#e07a5f;--ok:#6fbf8e;--warn:#d9a441}}
+body{background:var(--bg);color:var(--fg);margin:0;padding:24px;max-width:1180px;margin:auto;font-size:14px;line-height:1.45}
+h1{font-size:20px;margin:0 0 4px}h2{font-size:16px;margin:28px 0 8px;border-bottom:1px solid var(--line);padding-bottom:4px}
+.muted{color:var(--muted)}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:8px}
+.kv{background:var(--card);border:1px solid var(--line);border-radius:6px;padding:8px 10px}
+.kv b{display:block;font-size:16px;font-variant-numeric:tabular-nums}.kv span{font-size:12px;color:var(--muted)}
+table{border-collapse:collapse;width:100%;font-size:12.5px;font-variant-numeric:tabular-nums}
+th,td{border-bottom:1px solid var(--line);padding:4px 6px;text-align:left;vertical-align:top}
+th{color:var(--muted);font-weight:600}td.n{text-align:right}
+.tag{display:inline-block;padding:0 6px;border-radius:3px;font-size:11.5px;border:1px solid var(--line)}
+.flag{color:var(--flag);border-color:var(--flag)}.strong{color:var(--ok)}.moderate{color:var(--fg)}
+.weak,.insufficient{color:var(--warn)}
+.rec{background:var(--card);border:1px solid var(--line);border-radius:6px;padding:10px 12px;margin:8px 0}
+.rec h3{margin:0 0 4px;font-size:14px}.rec dl{display:grid;grid-template-columns:110px 1fr;gap:2px 10px;margin:6px 0 0}
+.rec dt{color:var(--muted)}.rec dd{margin:0}
+svg text{fill:var(--fg);font-size:11px}svg .ax{stroke:var(--line)}svg .bar{fill:var(--bar)}svg .bar2{fill:var(--bar2)}
+svg .flagbar{fill:var(--flag)}svg .wh{stroke:var(--fg);stroke-width:1}svg .ln{fill:none;stroke-width:1.3}
+.wrap{overflow-x:auto}code{font-size:12px}
+
+:root{color-scheme:light;--bg:#fff;--fg:#15171c;--muted:#596270;--line:#dfe4eb;--card:#f4f6fa;--bar:#0866d9;--bar2:#a8caf7;--flag:#074eae;--ok:#146339;--warn:#865009;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",system-ui,sans-serif}
+:root[data-mode=dark]{color-scheme:dark;--bg:#101114;--fg:#f5f6f9;--muted:#b3bbca;--line:#313743;--card:#1a1d23;--bar:#66abff;--bar2:#365a87;--flag:#97c7ff;--ok:#84dbac;--warn:#f4bf80}
+body{max-width:1100px;padding:0 5vw 70px;font-size:14px;line-height:1.55;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+nav,header,.row,.pair,.scale{display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap}
+nav{padding:18px 0;border-bottom:1px solid var(--line)}
+nav strong{font-size:18px;letter-spacing:-.6px;display:flex;align-items:center;gap:9px;margin-right:auto}
+nav a,a{color:var(--bar);text-decoration:none;font-weight:550}a:hover{text-decoration:underline}
+button,input,select{font:inherit;background:var(--bg);color:var(--fg);border-radius:7px;padding:7px 12px;border:1px solid var(--line);max-width:100%;box-sizing:border-box}
+button,select,summary{cursor:pointer}button:hover,summary:hover{color:var(--bar)}
+:focus-visible{outline:3px solid var(--bar);outline-offset:3px}
+header{margin:38px 0 28px}h1{font-size:clamp(32px,4vw,48px);letter-spacing:-.05em;line-height:1.14;margin:6px 0}
+h2{font-size:21px;letter-spacing:-.035em;margin:34px 0 12px;padding:0;border:none}h3{letter-spacing:-.02em}
+small{color:var(--bar);font-size:11px;font-weight:700;letter-spacing:.13em;text-transform:uppercase}
+.grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));padding:22px 0;border-block:1px solid var(--line);gap:20px}
+.grid b{font-size:clamp(20px,2.6vw,32px);line-height:1.25;letter-spacing:-.04em;display:block;font-weight:600}
+.grid span,.scale,.sub{font-size:13px;color:var(--muted)}.grid em{font-style:normal;font-size:.55em;color:var(--muted)}
+.pair{align-items:flex-start;gap:6%;border-bottom:1px solid var(--line);padding-bottom:28px}
+.pair section{width:47%;min-width:0}.pair h2{margin:26px 0 2px}
+.chart{height:134px;display:flex;align-items:end;gap:4px;margin:18px 0 6px;border-bottom:1px solid var(--line);background:var(--bg)}
+.bin{flex:1;position:relative;background:var(--bar);border-radius:3px 3px 0 0;min-height:0}
+.bin:hover,.bin:focus{background:var(--flag)}.bin span{position:absolute;bottom:100%;width:100%;text-align:center;font-size:11px}
+.track{display:block;height:6px;background:var(--card);border-radius:2px;margin:5px 0 0;overflow:hidden}
+.track i{display:block;background:var(--bar);height:100%}.mem{margin:14px 0;font-size:13px}
+#ranking{margin:26px 0 10px}#ranking h2{margin:0}.row label{font-size:13px}
+th,td{padding:10px 8px;white-space:nowrap;font-size:13px}td:first-child,th:first-child{padding-left:0}
+th{background:var(--bg);font-weight:550}tr:hover td{background:var(--card)}
+.wrap{max-width:100%;overflow:auto}#modules{max-height:480px}#modules th{position:sticky;top:0}
+#modules td:nth-child(3){min-width:105px}#modules td:nth-child(2){font-family:ui-monospace,monospace}
+.tag{font-size:12px}.rec{border:0;background:none;padding:14px 0;border-top:1px solid var(--line);border-radius:0}
+.rec summary{font-weight:600;font-size:16px;margin-bottom:8px}.rec dl{grid-template-columns:125px minmax(0,1fr);gap:8px}
+code{white-space:pre-wrap}svg{max-width:100%}li{margin:6px 0}section,div{scroll-margin-top:16px}
+@media(max-width:740px){.pair section{width:100%}.grid{grid-template-columns:1fr 1fr}.rec dl{display:block}.rec dt{margin-top:12px}
+nav{gap:10px}nav strong{width:100%}nav a{font-size:13px}header{margin:24px 0}.wrap svg{min-width:620px}input{width:150px}button,select,input{min-height:44px}}
+@media print{button,select,input,nav a{display:none}#modules,.wrap{max-height:none;overflow:visible}table{zoom:.7}}
+</style></head><body><nav><strong><svg width="30" height="26" viewBox="0 0 30 26" aria-hidden="true"><path d="M1 14H7L11 4L17 22L22 10L24 14H29" stroke="var(--bar)" stroke-width="2.8" stroke-linejoin="round" fill="none"/></svg>TorchClinic</strong>
+<a href="#ranking">Modules</a><a href="#actions">Actions</a><a href="#method">Method</a>
+<select aria-label="Color scheme" id="theme"><option value="auto">System</option><option value="light">Light</option><option value="dark">Dark</option></select></nav><header><div><small>Inference / CPU</small><h1>ImageClassifier</h1><div class='muted'>Batch 8 · 30 passes · 3 warm-ups</div></div><div class='muted'>PyTorch 2.16.0+cpu · x86_64</div></header><div class='grid'><div><span>Median latency</span><b>13.18 <em>ms</em></b></div><div><span>P95 latency</span><b>25.99 <em>ms</em></b></div><div><span>Throughput</span><b>607 <em>samples/s</em></b></div><div><span>Parameters</span><b>10.38K <em></em></b></div></div><div class='pair'><section><h2>Latency distribution</h2><div class='sub' id='readout'>Unhooked forward passes · count per bin</div><div class='chart'><div class="bin" role="img" tabindex="0" aria-label="12.17 – 13.456 ms · 21 passes" title="12.17 – 13.456 ms · 21 passes" style="height:92.00%"><span>21</span></div><div class="bin" role="img" tabindex="0" aria-label="13.456 – 14.742 ms · 4 passes" title="13.456 – 14.742 ms · 4 passes" style="height:17.52%"><span>4</span></div><div class="bin" role="img" tabindex="0" aria-label="14.742 – 16.028 ms · 1 passes" title="14.742 – 16.028 ms · 1 passes" style="height:4.38%"><span>1</span></div><div class="bin" role="img" tabindex="0" aria-label="16.028 – 17.314 ms · 0 passes" title="16.028 – 17.314 ms · 0 passes" style="height:0.00%"><span></span></div><div class="bin" role="img" tabindex="0" aria-label="17.314 – 18.601 ms · 0 passes" title="17.314 – 18.601 ms · 0 passes" style="height:0.00%"><span></span></div><div class="bin" role="img" tabindex="0" aria-label="18.601 – 19.887 ms · 1 passes" title="18.601 – 19.887 ms · 1 passes" style="height:4.38%"><span>1</span></div><div class="bin" role="img" tabindex="0" aria-label="19.887 – 21.173 ms · 0 passes" title="19.887 – 21.173 ms · 0 passes" style="height:0.00%"><span></span></div><div class="bin" role="img" tabindex="0" aria-label="21.173 – 22.459 ms · 0 passes" title="21.173 – 22.459 ms · 0 passes" style="height:0.00%"><span></span></div><div class="bin" role="img" tabindex="0" aria-label="22.459 – 23.745 ms · 0 passes" title="22.459 – 23.745 ms · 0 passes" style="height:0.00%"><span></span></div><div class="bin" role="img" tabindex="0" aria-label="23.745 – 25.031 ms · 1 passes" title="23.745 – 25.031 ms · 1 passes" style="height:4.38%"><span>1</span></div><div class="bin" role="img" tabindex="0" aria-label="25.031 – 26.317 ms · 0 passes" title="25.031 – 26.317 ms · 0 passes" style="height:0.00%"><span></span></div><div class="bin" role="img" tabindex="0" aria-label="26.317 – 27.603 ms · 0 passes" title="26.317 – 27.603 ms · 0 passes" style="height:0.00%"><span></span></div><div class="bin" role="img" tabindex="0" aria-label="27.603 – 28.889 ms · 1 passes" title="27.603 – 28.889 ms · 1 passes" style="height:4.38%"><span>1</span></div><div class="bin" role="img" tabindex="0" aria-label="28.889 – 30.175 ms · 0 passes" title="28.889 – 30.175 ms · 0 passes" style="height:0.00%"><span></span></div><div class="bin" role="img" tabindex="0" aria-label="30.175 – 31.462 ms · 1 passes" title="30.175 – 31.462 ms · 1 passes" style="height:4.38%"><span>1</span></div></div><div class='scale'><span>12.17 ms</span><span>31.462 ms</span></div></section><section><h2>Memory</h2><div class='sub'>Process RSS · 428.0 MiB · separate from tensor sizes</div><div class='mem'><div class='row'><span>Parameters</span><b>40.5 KiB</b></div><span class='track'><i style='width:100.000%'></i></span></div><div class='mem'><div class='row'><span>Buffers</span><b>0 B</b></div><span class='track'><i style='width:0.000%'></i></span></div><div class='mem'><div class='row'><span>Output</span><b>320 B</b></div><span class='track'><i style='width:0.771%'></i></span></div><div class='mem'><div class='row'><span>CUDA inference peak</span><b>N/A</b></div></div></section></div><details><summary>Measurement details</summary><ul><li>P99 30.36 ms · CV 0.316 · throughput assumes a leading batch dimension.</li><li>Trainable parameters · 10.38K</li><li>Forward FLOPs · 632.30M · MACs · 316.15M (operator estimates)</li></ul></details><div id='ranking' class='row'><h2>Module ranking</h2><label><input type='checkbox' id='alerts'> Alerts only</label><input id='filter' type='search' aria-label='Filter by module' placeholder='Filter modules'></div><p class='sub'><span id='count' aria-live='polite'></span> · Exclusive share of hooked forward time · 95% bootstrap CI · Hook delta -1.1%.</p><p class='sub'>Alert requires a lower bound ≥ 21.4%. Container root excluded when children run. Estimated hook floor 0.0000 ms.</p><div class='wrap' id='modules' tabindex='0'><table><tr><th>#</th><th>Module</th><th>Share</th><th>95% CI</th><th>Excl. ms</th><th>Host ms</th><th>CV</th><th>Hypothesis</th><th>Rank evidence</th><th>Floor/time</th><th>FLOP/B</th></tr><tr><td>1</td><td>features.1</td><td class='n'>72.6%<span class='track'><i style='width:72.635%'></i></span></td><td class='n'>71.9–73.4%</td><td class='n'>9.4324</td><td class='n'>9.4324</td><td class='n'>0.06</td><td><span class='tag flag'>Alert · compute</span></td><td class='strong'>strong</td><td class='n'>65%</td><td class='n'>57.40</td></tr><tr><td>2</td><td>features</td><td class='n'>10.5%<span class='track'><i style='width:10.507%'></i></span></td><td class='n'>10.2–10.8%</td><td class='n'>1.3642</td><td class='n'>1.3642</td><td class='n'>0.10</td><td><span class='tag'>unknown</span></td><td class='strong'>strong</td><td class='n'></td><td class='n'></td></tr><tr><td>3</td><td>stem</td><td class='n'>6.3%<span class='track'><i style='width:6.262%'></i></span></td><td class='n'>6.0–6.6%</td><td class='n'>0.8128</td><td class='n'>0.8128</td><td class='n'>0.16</td><td><span class='tag'>compute</span></td><td class='strong'>strong</td><td class='n'>35%</td><td class='n'>11.36</td></tr><tr><td>4</td><td>features.2</td><td class='n'>4.8%<span class='track'><i style='width:4.795%'></i></span></td><td class='n'>4.5–5.0%</td><td class='n'>0.6198</td><td class='n'>0.6198</td><td class='n'>0.13</td><td><span class='tag'>memory</span></td><td class='strong'>strong</td><td class='n'>99%</td><td class='n'>0.12</td></tr><tr><td>5</td><td>features.3</td><td class='n'>2.3%<span class='track'><i style='width:2.332%'></i></span></td><td class='n'>2.2–2.4%</td><td class='n'>0.3025</td><td class='n'>0.3025</td><td class='n'>0.10</td><td><span class='tag'>memory</span></td><td class='moderate'>moderate</td><td class='n'>101%</td><td class='n'>0.25</td></tr><tr><td>6</td><td>features.0</td><td class='n'>1.9%<span class='track'><i style='width:1.897%'></i></span></td><td class='n'>1.3–2.7%</td><td class='n'>0.2516</td><td class='n'>0.2516</td><td class='n'>0.82</td><td><span class='tag'>memory</span></td><td class='insufficient'>insufficient</td><td class='n'>61%</td><td class='n'>0.12</td></tr><tr><td>7</td><td>classifier</td><td class='n'>0.8%<span class='track'><i style='width:0.807%'></i></span></td><td class='n'>0.7–0.9%</td><td class='n'>0.1038</td><td class='n'>0.1038</td><td class='n'>0.23</td><td><span class='tag'>overhead</span></td><td class='insufficient'>insufficient</td><td class='n'>0%</td><td class='n'>2.06</td></tr><tr><td>8</td><td>(root)</td><td class='n'>0.8%<span class='track'><i style='width:0.765%'></i></span></td><td class='n'>0.7–0.8%</td><td class='n'>0.0983</td><td class='n'>0.0983</td><td class='n'>0.20</td><td><span class='tag'>unknown</span></td><td class='insufficient'>insufficient</td><td class='n'></td><td class='n'></td></tr></table></div><p class='muted'>Roofline reference (measured (microbenchmark)): 98.97GFLOP/s, 25.5 GiB/s copy bandwidth.</p><h2 id='actions'>Recommendations (1)</h2><details class='rec'><summary>#1 Inspect features.1 · possible compute constraint</summary><span class='tag'>bottleneck</span> <span class='tag strong'>evidence: strong</span> <span class='tag'>effect: unverified</span> <span class='tag'>risk 2/3</span> <span class='tag'>effort 1/3</span> <span class='tag weak'>needs verification</span><dl><dt>Problem</dt><dd>features.1 takes 72.6% of hooked forward time (95% CI 71.9–73.4%).</dd><dt>Possible cause</dt><dd>arithmetic dominates (roofline compute floor is largest)</dd><dt>Evidence</dt><dd><code>{&quot;exclusive_ms&quot;: 9.432, &quot;share_ci&quot;: [0.7188, 0.7336], &quot;cv&quot;: 0.0608, &quot;floors_ms&quot;: {&quot;compute&quot;: 6.103, &quot;memory&quot;: 0.3836, &quot;transfer&quot;: 0.0, &quot;copy&quot;: 0.0}, &quot;explained&quot;: 0.647, &quot;p_top1&quot;: 1.0}</code></dd><dt>Action</dt><dd>Use torch.profiler to identify the dominant CPU operator. Compare thread counts at a fixed batch size and check output quality.</dd><dt>Effect</dt><dd>Unverified. Benchmark on a copy.</dd><dt>Risks</dt><dd>Changes to the layer may alter numerics; verify accuracy.</dd></dl></details><p class='muted'>matmul/conv/attention: 2 FLOPs per multiply-add (PyTorch flop_counter); pointwise: 1 FLOP per output element; norm/reduction/softmax/pooling: 1 FLOP per input element (both reported as flops_pointwise); data movement: 0</p><h2>Activation utilisation</h2><div class='wrap'><table><tr><th>layer</th><th>family</th><th>units</th><th>samples</th><th>sparsity</th><th>dead</th><th>constant</th><th>redundant</th><th>removable</th><th>fold stability</th><th>evidence ok</th></tr><tr><td>stem</td><td>linear</td><td class='n'>16</td><td class='n'>8</td><td class='n'>0.0%</td><td class='n'>0</td><td class='n'>0</td><td class='n'>0</td><td class='n'>0.0%</td><td class='n'></td><td>no</td></tr><tr><td>features.0</td><td>relu</td><td class='n'>16</td><td class='n'>8</td><td class='n'>49.0%</td><td class='n'>0</td><td class='n'>0</td><td class='n'>0</td><td class='n'>0.0%</td><td class='n'></td><td>no</td></tr><tr><td>features.1</td><td>linear</td><td class='n'>64</td><td class='n'>8</td><td class='n'>0.0%</td><td class='n'>0</td><td class='n'>0</td><td class='n'>0</td><td class='n'>0.0%</td><td class='n'></td><td>no</td></tr><tr><td>features.2</td><td>relu</td><td class='n'>64</td><td class='n'>8</td><td class='n'>47.7%</td><td class='n'>0</td><td class='n'>0</td><td class='n'>0</td><td class='n'>0.0%</td><td class='n'></td><td>no</td></tr><tr><td>classifier</td><td>linear</td><td class='n'>10</td><td class='n'>8</td><td class='n'>0.0%</td><td class='n'>0</td><td class='n'>0</td><td class='n'>0</td><td class='n'>0.0%</td><td class='n'></td><td>no</td></tr></table></div><div style='display:flex;flex-wrap:wrap;gap:6px'><svg viewBox='0 0 270 150' width='270' role='img'><text x='4' y='12'>stem</text><rect class='bar' x='10.0' y='103.3' width='5.6' height='16.7'/><rect class='bar' x='16.2' y='97.8' width='5.6' height='22.2'/><rect class='bar' x='22.5' y='114.4' width='5.6' height='5.6'/><rect class='bar' x='28.8' y='108.9' width='5.6' height='11.1'/><rect class='bar' x='35.0' y='114.4' width='5.6' height='5.6'/><rect class='bar' x='41.2' y='86.7' width='5.6' height='33.3'/><rect class='bar' x='47.5' y='103.3' width='5.6' height='16.7'/><rect class='bar' x='53.8' y='103.3' width='5.6' height='16.7'/><rect class='bar' x='60.0' y='97.8' width='5.6' height='22.2'/><rect class='bar' x='66.2' y='103.3' width='5.6' height='16.7'/><rect class='bar' x='72.5' y='75.6' width='5.6' height='44.4'/><rect class='bar' x='78.8' y='36.7' width='5.6' height='83.3'/><rect class='bar' x='85.0' y='20.0' width='5.6' height='100.0'/><rect class='bar' x='91.2' y='25.6' width='5.6' height='94.4'/><rect class='bar' x='97.5' y='31.1' width='5.6' height='88.9'/><rect class='bar' x='103.8' y='42.2' width='5.6' height='77.8'/><rect class='bar' x='110.0' y='47.8' width='5.6' height='72.2'/><rect class='bar' x='116.2' y='36.7' width='5.6' height='83.3'/><rect class='bar' x='122.5' y='31.1' width='5.6' height='88.9'/><rect class='bar' x='128.8' y='42.2' width='5.6' height='77.8'/><rect class='bar' x='135.0' y='86.7' width='5.6' height='33.3'/><rect class='bar' x='141.2' y='75.6' width='5.6' height='44.4'/><rect class='bar' x='147.5' y='42.2' width='5.6' height='77.8'/><rect class='bar' x='153.8' y='47.8' width='5.6' height='72.2'/><rect class='bar' x='160.0' y='86.7' width='5.6' height='33.3'/><rect class='bar' x='166.2' y='103.3' width='5.6' height='16.7'/><rect class='bar' x='172.5' y='70.0' width='5.6' height='50.0'/><rect class='bar' x='178.8' y='70.0' width='5.6' height='50.0'/><rect class='bar' x='185.0' y='114.4' width='5.6' height='5.6'/><rect class='bar' x='191.2' y='103.3' width='5.6' height='16.7'/><rect class='bar' x='197.5' y='97.8' width='5.6' height='22.2'/><rect class='bar' x='203.8' y='120.0' width='5.6' height='0.0'/><rect class='bar' x='210.0' y='114.4' width='5.6' height='5.6'/><rect class='bar' x='216.2' y='120.0' width='5.6' height='0.0'/><rect class='bar' x='222.5' y='120.0' width='5.6' height='0.0'/><rect class='bar' x='228.8' y='114.4' width='5.6' height='5.6'/><rect class='bar' x='235.0' y='120.0' width='5.6' height='0.0'/><rect class='bar' x='241.2' y='114.4' width='5.6' height='5.6'/><rect class='bar' x='247.5' y='120.0' width='5.6' height='0.0'/><rect class='bar' x='253.8' y='114.4' width='5.6' height='5.6'/><line class='ax' x1='10' x2='260' y1='120' y2='120'/><text x='10' y='134'>-1.48</text><text x='260' y='134' text-anchor='end'>2.01</text></svg><svg viewBox='0 0 270 150' width='270' role='img'><text x='4' y='12'>features.0</text><rect class='bar' x='10.0' y='20.0' width='5.6' height='100.0'/><rect class='bar' x='16.2' y='113.6' width='5.6' height='6.4'/><rect class='bar' x='22.5' y='114.3' width='5.6' height='5.7'/><rect class='bar' x='28.8' y='110.7' width='5.6' height='9.3'/><rect class='bar' x='35.0' y='117.1' width='5.6' height='2.9'/><rect class='bar' x='41.2' y='115.7' width='5.6' height='4.3'/><rect class='bar' x='47.5' y='118.6' width='5.6' height='1.4'/><rect class='bar' x='53.8' y='115.7' width='5.6' height='4.3'/><rect class='bar' x='60.0' y='117.9' width='5.6' height='2.1'/><rect class='bar' x='66.2' y='114.3' width='5.6' height='5.7'/><rect class='bar' x='72.5' y='112.1' width='5.6' height='7.9'/><rect class='bar' x='78.8' y='116.4' width='5.6' height='3.6'/><rect class='bar' x='85.0' y='115.7' width='5.6' height='4.3'/><rect class='bar' x='91.2' y='117.9' width='5.6' height='2.1'/><rect class='bar' x='97.5' y='118.6' width='5.6' height='1.4'/><rect class='bar' x='103.8' y='119.3' width='5.6' height='0.7'/><rect class='bar' x='110.0' y='115.0' width='5.6' height='5.0'/><rect class='bar' x='116.2' y='117.1' width='5.6' height='2.9'/><rect class='bar' x='122.5' y='116.4' width='5.6' height='3.6'/><rect class='bar' x='128.8' y='118.6' width='5.6' height='1.4'/><rect class='bar' x='135.0' y='120.0' width='5.6' height='0.0'/><rect class='bar' x='141.2' y='118.6' width='5.6' height='1.4'/><rect class='bar' x='147.5' y='117.9' width='5.6' height='2.1'/><rect class='bar' x='153.8' y='119.3' width='5.6' height='0.7'/><rect class='bar' x='160.0' y='119.3' width='5.6' height='0.7'/><rect class='bar' x='166.2' y='120.0' width='5.6' height='0.0'/><rect class='bar' x='172.5' y='119.3' width='5.6' height='0.7'/><rect class='bar' x='178.8' y='120.0' width='5.6' height='0.0'/><rect class='bar' x='185.0' y='120.0' width='5.6' height='0.0'/><rect class='bar' x='191.2' y='120.0' width='5.6' height='0.0'/><rect class='bar' x='197.5' y='120.0' width='5.6' height='0.0'/><rect class='bar' x='203.8' y='120.0' width='5.6' height='0.0'/><rect class='bar' x='210.0' y='119.3' width='5.6' height='0.7'/><rect class='bar' x='216.2' y='120.0' width='5.6' height='0.0'/><rect class='bar' x='222.5' y='120.0' width='5.6' height='0.0'/><rect class='bar' x='228.8' y='120.0' width='5.6' height='0.0'/><rect class='bar' x='235.0' y='119.3' width='5.6' height='0.7'/><rect class='bar' x='241.2' y='120.0' width='5.6' height='0.0'/><rect class='bar' x='247.5' y='120.0' width='5.6' height='0.0'/><rect class='bar' x='253.8' y='119.3' width='5.6' height='0.7'/><line class='ax' x1='10' x2='260' y1='120' y2='120'/><text x='10' y='134'>0</text><text x='260' y='134' text-anchor='end'>2.01</text></svg><svg viewBox='0 0 270 150' width='270' role='img'><text x='4' y='12'>features.1</text><rect class='bar' x='10.0' y='116.0' width='5.6' height='4.0'/><rect class='bar' x='16.2' y='116.0' width='5.6' height='4.0'/><rect class='bar' x='22.5' y='116.0' width='5.6' height='4.0'/><rect class='bar' x='28.8' y='120.0' width='5.6' height='0.0'/><rect class='bar' x='35.0' y='116.0' width='5.6' height='4.0'/><rect class='bar' x='41.2' y='120.0' width='5.6' height='0.0'/><rect class='bar' x='47.5' y='112.0' width='5.6' height='8.0'/><rect class='bar' x='53.8' y='112.0' width='5.6' height='8.0'/><rect class='bar' x='60.0' y='108.0' width='5.6' height='12.0'/><rect class='bar' x='66.2' y='108.0' width='5.6' height='12.0'/><rect class='bar' x='72.5' y='92.0' width='5.6' height='28.0'/><rect class='bar' x='78.8' y='80.0' width='5.6' height='40.0'/><rect class='bar' x='85.0' y='84.0' width='5.6' height='36.0'/><rect class='bar' x='91.2' y='100.0' width='5.6' height='20.0'/><rect class='bar' x='97.5' y='68.0' width='5.6' height='52.0'/><rect class='bar' x='103.8' y='84.0' width='5.6' height='36.0'/><rect class='bar' x='110.0' y='60.0' width='5.6' height='60.0'/><rect class='bar' x='116.2' y='28.0' width='5.6' height='92.0'/><rect class='bar' x='122.5' y='32.0' width='5.6' height='88.0'/><rect class='bar' x='128.8' y='20.0' width='5.6' height='100.0'/><rect class='bar' x='135.0' y='40.0' width='5.6' height='80.0'/><rect class='bar' x='141.2' y='64.0' width='5.6' height='56.0'/><rect class='bar' x='147.5' y='72.0' width='5.6' height='48.0'/><rect class='bar' x='153.8' y='84.0' width='5.6' height='36.0'/><rect class='bar' x='160.0' y='92.0' width='5.6' height='28.0'/><rect class='bar' x='166.2' y='88.0' width='5.6' height='32.0'/><rect class='bar' x='172.5' y='96.0' width='5.6' height='24.0'/><rect class='bar' x='178.8' y='96.0' width='5.6' height='24.0'/><rect class='bar' x='185.0' y='80.0' width='5.6' height='40.0'/><rect class='bar' x='191.2' y='108.0' width='5.6' height='12.0'/><rect class='bar' x='197.5' y='116.0' width='5.6' height='4.0'/><rect class='bar' x='203.8' y='112.0' width='5.6' height='8.0'/><rect class='bar' x='210.0' y='112.0' width='5.6' height='8.0'/><rect class='bar' x='216.2' y='120.0' width='5.6' height='0.0'/><rect class='bar' x='222.5' y='112.0' width='5.6' height='8.0'/><rect class='bar' x='228.8' y='120.0' width='5.6' height='0.0'/><rect class='bar' x='235.0' y='116.0' width='5.6' height='4.0'/><rect class='bar' x='241.2' y='120.0' width='5.6' height='0.0'/><rect class='bar' x='247.5' y='120.0' width='5.6' height='0.0'/><rect class='bar' x='253.8' y='116.0' width='5.6' height='4.0'/><line class='ax' x1='10' x2='260' y1='120' y2='120'/><text x='10' y='134'>-0.741</text><text x='260' y='134' text-anchor='end'>0.87</text></svg><svg viewBox='0 0 270 150' width='270' role='img'><text x='4' y='12'>features.2</text><rect class='bar' x='10.0' y='20.0' width='5.6' height='100.0'/><rect class='bar' x='16.2' y='110.6' width='5.6' height='9.4'/><rect class='bar' x='22.5' y='109.8' width='5.6' height='10.2'/><rect class='bar' x='28.8' y='112.9' width='5.6' height='7.1'/><rect class='bar' x='35.0' y='111.3' width='5.6' height='8.7'/><rect class='bar' x='41.2' y='114.5' width='5.6' height='5.5'/><rect class='bar' x='47.5' y='110.6' width='5.6' height='9.4'/><rect class='bar' x='53.8' y='115.3' width='5.6' height='4.7'/><rect class='bar' x='60.0' y='117.6' width='5.6' height='2.4'/><rect class='bar' x='66.2' y='115.3' width='5.6' height='4.7'/><rect class='bar' x='72.5' y='115.3' width='5.6' height='4.7'/><rect class='bar' x='78.8' y='118.4' width='5.6' height='1.6'/><rect class='bar' x='85.0' y='116.1' width='5.6' height='3.9'/><rect class='bar' x='91.2' y='117.6' width='5.6' height='2.4'/><rect class='bar' x='97.5' y='119.2' width='5.6' height='0.8'/><rect class='bar' x='103.8' y='116.1' width='5.6' height='3.9'/><rect class='bar' x='110.0' y='115.3' width='5.6' height='4.7'/><rect class='bar' x='116.2' y='120.0' width='5.6' height='0.0'/><rect class='bar' x='122.5' y='114.5' width='5.6' height='5.5'/><rect class='bar' x='128.8' y='117.6' width='5.6' height='2.4'/><rect class='bar' x='135.0' y='117.6' width='5.6' height='2.4'/><rect class='bar' x='141.2' y='120.0' width='5.6' height='0.0'/><rect class='bar' x='147.5' y='120.0' width='5.6' height='0.0'/><rect class='bar' x='153.8' y='118.4' width='5.6' height='1.6'/><rect class='bar' x='160.0' y='119.2' width='5.6' height='0.8'/><rect class='bar' x='166.2' y='119.2' width='5.6' height='0.8'/><rect class='bar' x='172.5' y='119.2' width='5.6' height='0.8'/><rect class='bar' x='178.8' y='120.0' width='5.6' height='0.0'/><rect class='bar' x='185.0' y='120.0' width='5.6' height='0.0'/><rect class='bar' x='191.2' y='119.2' width='5.6' height='0.8'/><rect class='bar' x='197.5' y='119.2' width='5.6' height='0.8'/><rect class='bar' x='203.8' y='120.0' width='5.6' height='0.0'/><rect class='bar' x='210.0' y='120.0' width='5.6' height='0.0'/><rect class='bar' x='216.2' y='119.2' width='5.6' height='0.8'/><rect class='bar' x='222.5' y='120.0' width='5.6' height='0.0'/><rect class='bar' x='228.8' y='120.0' width='5.6' height='0.0'/><rect class='bar' x='235.0' y='120.0' width='5.6' height='0.0'/><rect class='bar' x='241.2' y='120.0' width='5.6' height='0.0'/><rect class='bar' x='247.5' y='120.0' width='5.6' height='0.0'/><rect class='bar' x='253.8' y='119.2' width='5.6' height='0.8'/><line class='ax' x1='10' x2='260' y1='120' y2='120'/><text x='10' y='134'>0</text><text x='260' y='134' text-anchor='end'>0.87</text></svg><svg viewBox='0 0 270 150' width='270' role='img'><text x='4' y='12'>classifier</text><rect class='bar' x='10.0' y='78.3' width='5.6' height='41.7'/><rect class='bar' x='16.2' y='120.0' width='5.6' height='0.0'/><rect class='bar' x='22.5' y='120.0' width='5.6' height='0.0'/><rect class='bar' x='28.8' y='120.0' width='5.6' height='0.0'/><rect class='bar' x='35.0' y='61.7' width='5.6' height='58.3'/><rect class='bar' x='41.2' y='36.7' width='5.6' height='83.3'/><rect class='bar' x='47.5' y='120.0' width='5.6' height='0.0'/><rect class='bar' x='53.8' y='120.0' width='5.6' height='0.0'/><rect class='bar' x='60.0' y='120.0' width='5.6' height='0.0'/><rect class='bar' x='66.2' y='120.0' width='5.6' height='0.0'/><rect class='bar' x='72.5' y='120.0' width='5.6' height='0.0'/><rect class='bar' x='78.8' y='120.0' width='5.6' height='0.0'/><rect class='bar' x='85.0' y='120.0' width='5.6' height='0.0'/><rect class='bar' x='91.2' y='45.0' width='5.6' height='75.0'/><rect class='bar' x='97.5' y='120.0' width='5.6' height='0.0'/><rect class='bar' x='103.8' y='120.0' width='5.6' height='0.0'/><rect class='bar' x='110.0' y='86.7' width='5.6' height='33.3'/><rect class='bar' x='116.2' y='70.0' width='5.6' height='50.0'/><rect class='bar' x='122.5' y='120.0' width='5.6' height='0.0'/><rect class='bar' x='128.8' y='120.0' width='5.6' height='0.0'/><rect class='bar' x='135.0' y='120.0' width='5.6' height='0.0'/><rect class='bar' x='141.2' y='120.0' width='5.6' height='0.0'/><rect class='bar' x='147.5' y='28.3' width='5.6' height='91.7'/><rect class='bar' x='153.8' y='120.0' width='5.6' height='0.0'/><rect class='bar' x='160.0' y='120.0' width='5.6' height='0.0'/><rect class='bar' x='166.2' y='120.0' width='5.6' height='0.0'/><rect class='bar' x='172.5' y='120.0' width='5.6' height='0.0'/><rect class='bar' x='178.8' y='20.0' width='5.6' height='100.0'/><rect class='bar' x='185.0' y='120.0' width='5.6' height='0.0'/><rect class='bar' x='191.2' y='120.0' width='5.6' height='0.0'/><rect class='bar' x='197.5' y='78.3' width='5.6' height='41.7'/><rect class='bar' x='203.8' y='120.0' width='5.6' height='0.0'/><rect class='bar' x='210.0' y='120.0' width='5.6' height='0.0'/><rect class='bar' x='216.2' y='120.0' width='5.6' height='0.0'/><rect class='bar' x='222.5' y='120.0' width='5.6' height='0.0'/><rect class='bar' x='228.8' y='120.0' width='5.6' height='0.0'/><rect class='bar' x='235.0' y='120.0' width='5.6' height='0.0'/><rect class='bar' x='241.2' y='120.0' width='5.6' height='0.0'/><rect class='bar' x='247.5' y='120.0' width='5.6' height='0.0'/><rect class='bar' x='253.8' y='28.3' width='5.6' height='91.7'/><line class='ax' x1='10' x2='260' y1='120' y2='120'/><text x='10' y='134'>-0.249</text><text x='260' y='134' text-anchor='end'>0.229</text></svg></div><p class='muted'>Dead = never active over all observations and rule-of-three upper bound below 0.001; a single batch never yields a dead verdict.</p><h2>Structure</h2><div class='wrap'><table><tr><th>layer</th><th>type</th><th>params</th><th>output</th><th>FLOPs</th><th>excl ms</th><th>bwd ms</th></tr><tr><td>(root)</td><td>ImageClassifier</td><td class='n'>0</td><td>[[8, 10], &quot;float32&quot;]</td><td class='n'>N/A</td><td class='n'>0.0983</td><td class='n'></td></tr><tr><td>stem</td><td>Conv2d</td><td class='n'>448</td><td>[[8, 16, 64, 64], &quot;float32&quot;]</td><td class='n'>28.31M</td><td class='n'>0.8128</td><td class='n'></td></tr><tr><td>features</td><td>Sequential</td><td class='n'>0</td><td>[[8, 64, 1, 1], &quot;float32&quot;]</td><td class='n'>N/A</td><td class='n'>1.3642</td><td class='n'></td></tr><tr><td>features.0</td><td>ReLU</td><td class='n'>0</td><td>[[8, 16, 64, 64], &quot;float32&quot;]</td><td class='n'>0</td><td class='n'>0.2516</td><td class='n'></td></tr><tr><td>features.1</td><td>Conv2d</td><td class='n'>9.28K</td><td>[[8, 64, 64, 64], &quot;float32&quot;]</td><td class='n'>603.98M</td><td class='n'>9.4324</td><td class='n'></td></tr><tr><td>features.2</td><td>ReLU</td><td class='n'>0</td><td>[[8, 64, 64, 64], &quot;float32&quot;]</td><td class='n'>0</td><td class='n'>0.6198</td><td class='n'></td></tr><tr><td>features.3</td><td>AdaptiveAvgPool2d</td><td class='n'>0</td><td>[[8, 64, 1, 1], &quot;float32&quot;]</td><td class='n'>0</td><td class='n'>0.3025</td><td class='n'></td></tr><tr><td>classifier</td><td>Linear</td><td class='n'>650</td><td>[[8, 10], &quot;float32&quot;]</td><td class='n'>10.24K</td><td class='n'>0.1038</td><td class='n'></td></tr></table></div><h2 id='method'>Environment &amp; limitations</h2><p>CPU execution: only host-side figures are available.</p><ul><li>Inference only. No backward, saved-for-backward measurement or optimization trials.</li><li>One batch: channel correlation skipped. Constant outputs do not justify pruning.</li><li>Module hooks may change execution paths. Types are hypotheses. Validate with representative inputs.</li><li>Alert requires lower CI ≥ 21.4% and time above 0.0000 ms estimated hook cost. Container root excluded when children run.</li></ul><details><summary>Runtime and configuration</summary><code>{
+  &quot;device&quot;: {
+    &quot;type&quot;: &quot;cpu&quot;,
+    &quot;name&quot;: &quot;x86_64&quot;,
+    &quot;integrated&quot;: null,
+    &quot;memory_model&quot;: &quot;host memory&quot;
+  },
+  &quot;environment&quot;: {
+    &quot;python&quot;: &quot;3.12.16&quot;,
+    &quot;platform&quot;: &quot;Linux-6.18.64-x86_64-with-glibc2.41&quot;,
+    &quot;machine&quot;: &quot;x86_64&quot;,
+    &quot;cpu_count&quot;: 9,
+    &quot;torch&quot;: &quot;2.16.0+cpu&quot;,
+    &quot;torch_cuda&quot;: null,
+    &quot;cudnn&quot;: null,
+    &quot;cuda_available&quot;: false,
+    &quot;system_memory_total&quot;: 10451402752,
+    &quot;torchclinic&quot;: &quot;0.2.0&quot;
+  },
+  &quot;config&quot;: {
+    &quot;mode&quot;: &quot;standard&quot;,
+    &quot;warmup&quot;: 3,
+    &quot;iterations&quot;: 30,
+    &quot;layer_timing&quot;: true,
+    &quot;backward_timing&quot;: false,
+    &quot;leaf_only_timing&quot;: false,
+    &quot;census&quot;: true,
+    &quot;memory&quot;: true,
+    &quot;batch_scaling&quot;: [],
+    &quot;activations&quot;: true,
+    &quot;activation_batches&quot;: 0,
+    &quot;dead_threshold&quot;: 0.0,
+    &quot;dead_rate_bound&quot;: 0.001,
+    &quot;redundancy_corr&quot;: 0.98,
+    &quot;max_channels_for_similarity&quot;: 0,
+    &quot;reservoir_size&quot;: 4096,
+    &quot;bottleneck_share&quot;: 0.1,
+    &quot;top_k&quot;: 5,
+    &quot;bootstrap&quot;: 500,
+    &quot;seed&quot;: 0,
+    &quot;peak_flops&quot;: null,
+    &quot;peak_bandwidth&quot;: null,
+    &quot;extra&quot;: {}
+  },
+  &quot;warmup&quot;: 3,
+  &quot;iterations&quot;: 30,
+  &quot;latency_train&quot;: null,
+  &quot;memory&quot;: {
+    &quot;static&quot;: {
+      &quot;parameters&quot;: {
+        &quot;value&quot;: 41512,
+        &quot;kind&quot;: &quot;measured&quot;,
+        &quot;note&quot;: &quot;&quot;
+      },
+      &quot;trainable_parameters&quot;: {
+        &quot;value&quot;: 41512,
+        &quot;kind&quot;: &quot;measured&quot;,
+        &quot;note&quot;: &quot;&quot;
+      },
+      &quot;buffers&quot;: {
+        &quot;value&quot;: 0,
+        &quot;kind&quot;: &quot;measured&quot;,
+        &quot;note&quot;: &quot;&quot;
+      },
+      &quot;gradients_existing&quot;: {
+        &quot;value&quot;: 0,
+        &quot;kind&quot;: &quot;measured&quot;,
+        &quot;note&quot;: &quot;gradients currently held by the model&quot;
+      },
+      &quot;gradients_expected&quot;: {
+        &quot;value&quot;: 41512,
+        &quot;kind&quot;: &quot;estimated&quot;,
+        &quot;note&quot;: &quot;one gradient per trainable parameter&quot;
+      },
+      &quot;optimizer_state_adam_estimate&quot;: {
+        &quot;value&quot;: 83024,
+        &quot;kind&quot;: &quot;estimated&quot;,
+        &quot;note&quot;: &quot;if trained with Adam/AdamW (2 fp32 moments per parameter)&quot;
+      }
+    },
+    &quot;dynamic&quot;: {
+      &quot;inference_peak_allocated&quot;: {
+        &quot;value&quot;: null,
+        &quot;kind&quot;: &quot;unavailable&quot;,
+        &quot;note&quot;: &quot;CPU: no allocator statistics&quot;
+      },
+      &quot;output_bytes&quot;: {
+        &quot;value&quot;: 320,
+        &quot;kind&quot;: &quot;measured&quot;,
+        &quot;note&quot;: &quot;&quot;
+      },
+      &quot;process_rss&quot;: {
+        &quot;value&quot;: 448839680,
+        &quot;kind&quot;: &quot;measured&quot;,
+        &quot;note&quot;: &quot;whole-process resident set (host view)&quot;
+      },
+      &quot;process_rss_delta&quot;: {
+        &quot;value&quot;: 12587008,
+        &quot;kind&quot;: &quot;measured&quot;,
+        &quot;note&quot;: &quot;coarse; includes allocator caching&quot;
+      },
+      &quot;retained_tensor_attributes&quot;: {}
+    }
+  }
+}</code></details><h2>Method notes and limitations</h2><ul><li>CPU timing uses a host clock. CUDA layer times use events recorded in module hooks with one synchronisation per iteration; exclusive = inclusive − direct children.</li><li>Backward layer times (if shown) are approximate: autograd-node hooks bracket each leaf module; parallel branches may interleave.</li><li>Memory-traffic and roofline typing are estimates (no cache model, no fusion).</li><li>Evidence levels are statistical-stability categories, not calibrated probabilities.</li><li>Validate candidate optimizations against latency and accuracy on a copy.</li></ul><p class='muted'>analysis time 3.6 s</p><script>
+const theme = document.querySelector('#theme');
+const media = matchMedia('(prefers-color-scheme: dark)');
+function updateTheme() {
+  document.documentElement.dataset.mode = theme.value === 'auto' ? (media.matches ? 'dark':'light') : theme.value;
+}
+theme.onchange = updateTheme;
+media.addEventListener('change',updateTheme);
+updateTheme();
+const query = document.querySelector('#filter');
+if (query) {
+  const rows = Array.from(document.querySelectorAll('#modules tr')).slice(1);
+  function filter() {
+    let count=0;
+    for(const row of rows){
+      row.hidden = !row.cells[1].textContent.toLowerCase().includes(query.value.trim().toLowerCase()) ||
+        (document.querySelector('#alerts').checked && !row.querySelector('.flag'));
+      if(!row.hidden) count++;
+    }
+    document.querySelector('#count').textContent = count+' of '+rows.length+' modules';
+  }
+  query.oninput = filter;
+  document.querySelector('#alerts').onchange = filter;
+  filter();
+}
+document.querySelectorAll('.bin').forEach(bin=>{
+  for (const event of ['focus','mouseenter']) bin.addEventListener(event,()=>{
+    document.querySelector('#readout').textContent=bin.title;
+  });
+});
+</script></body></html>
