@@ -26,7 +26,7 @@ def _console(text: str) -> None:
 
 def to_jsonable(o: Any) -> Any:
     if isinstance(o, dict):
-        return {str(k): to_jsonable(v) for k, v in o.items() if not str(k).startswith("_")}
+        return {str(k): to_jsonable(v) for k, v in o.items() if k not in ("_single_iter", "_share_matrix")}
     if isinstance(o, (list, tuple)):
         return [to_jsonable(v) for v in o]
     if isinstance(o, (np.integer,)):
@@ -183,6 +183,7 @@ class AnalysisResult:
         recs = self.data.get("recommendations", [])
         if print_out:
             for r in recs:
+                effect = r["expected_effect"] if r["effect_kind"] == "measured" else "Unverified. Benchmark on a copy."
                 ver = " [needs verification]" if r["needs_verification"] else ""
                 _console(
                     f"#{r['priority']} [{r['category']}] {r['title']}  (evidence={r['evidence']}, "
@@ -190,7 +191,7 @@ class AnalysisResult:
                 )
                 _console(
                     f"    problem: {r['problem']}\n    possible cause: {r['cause']}\n    action:  {r['action']}\n"
-                    f"    effect:  {r['expected_effect']}\n    risks:   {r['risks']}"
+                    f"    effect:  {effect}\n    risks:   {r['risks']}"
                 )
         return recs
 

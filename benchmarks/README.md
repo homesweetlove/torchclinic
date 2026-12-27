@@ -1,6 +1,6 @@
 # Reproduce CPU measurements
 
-Use a fresh output directory and a checkout of main at 352b7ab alongside this repository. The measured engine commit is 8946b01. Python 3.12.16, torch 2.16.0+cpu, torchvision 0.29.2+cpu, numpy 2.5.5. Install matching CPU wheels before installing the project. Run on an idle host.
+Use a fresh output directory and a checkout of main at 352b7ab alongside this repository. The measured engine commit is b38bf28. Python 3.12.16, torch 2.16.0+cpu, torchvision 0.29.2+cpu, numpy 2.5.5. Install matching CPU wheels before installing the project. Run on an idle host.
 
 ```sh
 git worktree add --detach ../baseline 352b7ab
@@ -32,7 +32,7 @@ Both runs replayed 57/57 raw flag lists exactly against 0.1.0. Neither had a sta
 
 The initial MLP workflow **regressed** from 35.94 to 44.77 ms median diagnosis wall time. In the [follow-up](followup/summary.json), the corresponding medians were 33.71 and 17.48 ms, but hook delta increased from +23.27% to +69.77% and median within-run latency CV from .163 to .688. These are separate processes with only three seeds each and unequal analysis scope. No general speed claim is warranted. ViT's sampled median RSS increment fell from 1891 to 11.96 MiB after the single-batch correlation change. The model itself was already resident. The allocator and OS affect this difference.
 
-Follow-up (engine 82a2e74), medians over three seeds. CV is across forward medians. Agreement is the frequency of the modal top-ranked module. Raw and qualified alerts are totals, including root. Later presentation edits suppress single-batch pruning advice and adapt CPU wording. Measurements precede those presentation changes.
+Follow-up (engine b0c77d1), medians over three seeds. CV is across forward medians. Agreement is the frequency of the modal top-ranked module. Raw and qualified alerts are totals, including root. Later presentation edits suppress single-batch pruning advice and adapt CPU wording. Measurements precede those presentation changes.
 
 | Architecture | p50 ms | Hook Δ % | Diagnosis s | Δ RSS MiB | CV | Agreement | Raw → qualified |
 |---|---:|---:|---:|---:|---:|---:|---:|

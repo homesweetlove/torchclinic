@@ -226,7 +226,7 @@ def render_html(result: Any) -> str:
             parts.append(
                 f"<tr><td>{_e(n)}</td><td>{_e(a['family'])}</td><td class='n'>{a['units']}</td><td class='n'>{a['samples']}</td>"
                 f"<td class='n'>{a['sparsity'] * 100:.1f}%</td><td class='n'>{len(a['dead_units'])}</td>"
-                f"<td class='n'>{len(a['constant_units'])}</td><td class='n'>{len(a['redundant_units'])}</td>"
+                f"<td class='n'>{len(a['constant_units'])}</td><td class='n'>{len(a['redundant_units']) if a.get('correlation_measured', True) else 'N/A'}</td>"
                 f"<td class='n'>{a['removable_fraction'] * 100:.1f}%</td><td class='n'>{'' if fs is None else f'{fs:.2f}'}</td>"
                 f"<td>{'yes' if a['evidence_sufficient'] else 'no'}</td></tr>"
             )

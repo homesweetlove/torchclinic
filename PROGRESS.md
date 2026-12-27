@@ -13,3 +13,18 @@ Priority findings:
 
 ## Inference API and engine
 Baseline CPU 66 passed, 3 CUDA skips. The five public API tests failed before implementation and passed afterwards. Engine suite 74 passed, 3 CUDA skips. mypy found no errors in 32 package files. Existing MMBD remains the comparator. The quick path adds alert qualification, state restoration and a bounded bootstrap temporary.
+
+## Paired evaluation
+See benchmarks/README.md for the original run and the separate memory follow-up. The measured GitHub commits are b38bf28 for the original candidate and b0c77d1 for the follow-up. Local commit IDs differ because the GitHub connector creates its own commit metadata. All corresponding Git tree hashes were checked. No lab server or external GPU was used.
+
+## Report and distribution
+Chromium 158 opened the file offline. At 320, 390, 768 and 1280 CSS pixels the document fit the viewport. The theme, search, alert filter and recommendation disclosure worked without script errors or external requests. The static Pages entry point was opened locally. No site was deployed. The demo JSON preserves the measured values and its CPU recommendation wording was updated after capture.
+
+Wheel and source installs were exercised separately with CPU PyTorch in isolated virtual environments. The first Windows CI attempt failed on redirected cp1252 output (≥). Added an encoding regression test and safe terminal fallback. Windows, Linux and macOS distribution jobs subsequently passed in [run 52088532130](https://github.com/homesweetlove/torchclinic/actions/runs/52088532130). No minimum-PyTorch, CUDA or MPS compatibility claim.
+
+## Quality and launch
+Local Python 3.12.16 and torch 2.16.0+cpu. 77 passed, 3 CUDA skips, one intentional stage-error warning. The explicit CUDA requirement rejected the CPU runner. Ruff check and format passed on 89 files. mypy passed on 33 package files under the repository configuration. Coverage 84%. Both README examples and the API guide ran against the installed wheel. A tracked-file pattern scan and detect-secrets found no candidates. Neither guarantees absence of secrets.
+
+pip-audit flagged the initial build environment's setuptools 78.1.0 and optional Pillow 13.0.0. Updated setuptools to 84.2.1 and raised the build floor to 84.1. Public-version audit (local +cpu suffix removed for advisory lookup only) still reported Pillow CVE-2026-137940. A fixed release was not listed. Pillow is pulled by optional torchvision. No ImageMath use was found in TorchClinic. Recheck before release. The CPU wheels themselves could not be audited by local version string.
+
+Seven launch briefs are held outside this repository. Check current community rules before use. The HN author must write their submission personally. No messages, registrations, merges, tags, releases, publisher configuration or promotion were performed.

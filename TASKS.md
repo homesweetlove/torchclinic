@@ -6,7 +6,7 @@
 - [x] 4 Render offline HTML in Chromium and verify interaction.
 - [x] 5 Build, validate both distributions and prepare gated publishing.
 - [x] 6 Bilingual onboarding, community files and static site.
-- [ ] 7 Run regression, quality and installation checks.
-- [ ] 8 Prepare private launch notes and document restrictions.
+- [x] 7 Run regression, quality and installation checks.
+- [x] 8 Prepare private launch notes and document restrictions.
 
 Release gates are separate from implementation. No publishing as part of this branch.

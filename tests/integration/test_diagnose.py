@@ -95,3 +95,12 @@ def test_legacy_console(monkeypatch):
     stream.flush()
     assert b"CI " in stream.buffer.getvalue() and b"10%" in stream.buffer.getvalue()
     assert r.to_dict()["model_name"] == "신경망"
+
+
+def test_json_keeps_private_module_names():
+    m = nn.Sequential()
+    m.add_module("_hidden", nn.Linear(3, 3))
+    r = tc.diagnose(m, torch.ones(2, 3), iterations=3)
+    data = r.to_dict()
+    assert "_hidden" in data["timing"]
+    assert "_single_iter" not in data and "_share_matrix" not in data
