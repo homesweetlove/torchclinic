@@ -34,6 +34,7 @@ report.save("report.json")
 ```
 
 Open report.html locally. Replace the model and input with your own. A tuple or list supplies positional arguments. A dictionary supplies keyword arguments. Use a representative batch. Runtime depends on hardware and model size.
+For long runs, pass `verbose=True` to `diagnose` to see each stage. When activation evidence is insufficient, the report hides removal estimates. Raw JSON observations remain available for research.
 
 ## Reading the result
 

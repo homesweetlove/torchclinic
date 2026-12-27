@@ -115,7 +115,7 @@ class AnalysisResult:
                     "act_family": a.get("family"),
                     "act_units": a.get("units"),
                     "act_sparsity": a.get("sparsity"),
-                    "act_removable_fraction": a.get("removable_fraction"),
+                    "act_removable_fraction": a.get("removable_fraction") if a.get("evidence_sufficient") else None,
                 }
             )
         return rows
@@ -124,6 +124,8 @@ class AnalysisResult:
     def summary(self, print_out: bool = True, top: int = 10) -> str:
         d = self.data
         L: list[str] = []
+        if d.get("errors"):
+            L.append("Partial report. Failed stages: " + ", ".join(e["stage"] for e in d["errors"]))
         dev = d.get("device", {})
         L.append(f"TorchClinic report — {d.get('model_name')}")
         L.append(f"device: {dev.get('name')} ({dev.get('type')}, {dev.get('memory_model', '')})")
@@ -179,8 +181,12 @@ class AnalysisResult:
                 )
         act = d.get("activations")
         if act:
-            tot_rem = sum(len(a.get("removable_units", [])) for a in act["layers"].values())
-            L.append(f"activation units analysed: {act['total_units']}, removable candidates: {tot_rem}")
+            eligible = [a for a in act["layers"].values() if a.get("evidence_sufficient")]
+            candidates = str(sum(len(a.get("removable_units", [])) for a in eligible)) if eligible else "N/A"
+            L.append(
+                f"activation units analysed: {act['total_units']}, removable candidates: {candidates} "
+                f"({len(eligible)}/{len(act['layers'])} layers with sufficient evidence)"
+            )
         st = d.get("stability")
         if st:
             L.append(f"training steps monitored: {st['steps']}; events: {st['event_counts']}")

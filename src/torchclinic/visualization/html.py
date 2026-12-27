@@ -122,6 +122,13 @@ def render_html(result: Any) -> str:
     parts = [
         "<!doctype html><html lang='en'><head><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'>"
         f"<title>TorchClinic report</title><style>{CSS}{STYLE}</style></head><body>",
+        (
+            "<p role='alert'><strong>Partial report.</strong> Failed stages: "
+            + ", ".join(_e(e["stage"]) for e in d["errors"])
+            + "</p>"
+        )
+        if d.get("errors")
+        else "",
         overview(d),
     ]
     bn = d.get("bottlenecks")
@@ -227,11 +234,12 @@ def render_html(result: Any) -> str:
             if not a.get("units"):
                 continue
             fs = a.get("fold_stability")
+            removable = f"{a['removable_fraction'] * 100:.1f}%" if a.get("evidence_sufficient") else "N/A"
             parts.append(
                 f"<tr><td>{_e(n)}</td><td>{_e(a['family'])}</td><td class='n'>{a['units']}</td><td class='n'>{a['samples']}</td>"
                 f"<td class='n'>{a['sparsity'] * 100:.1f}%</td><td class='n'>{len(a['dead_units'])}</td>"
                 f"<td class='n'>{len(a['constant_units'])}</td><td class='n'>{len(a['redundant_units']) if a.get('correlation_measured', True) else 'N/A'}</td>"
-                f"<td class='n'>{a['removable_fraction'] * 100:.1f}%</td><td class='n'>{'' if fs is None else f'{fs:.2f}'}</td>"
+                f"<td class='n'>{removable}</td><td class='n'>{'' if fs is None else f'{fs:.2f}'}</td>"
                 f"<td>{'yes' if a['evidence_sufficient'] else 'no'}</td></tr>"
             )
         parts.append("</table></div><div style='display:flex;flex-wrap:wrap;gap:6px'>")

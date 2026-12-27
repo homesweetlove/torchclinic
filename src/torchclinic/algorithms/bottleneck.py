@@ -118,6 +118,17 @@ def detect(
         host = t.get("host_exclusive_ms", {}).get("mean", None)
         dynamic = t.get("min_calls_per_iter", t.get("calls_per_iter")) != t.get("calls_per_iter")
         cls = classify(t_ms, None if dynamic else excl.get(n), peaks, host_ms=host)
+        # Pooling work is approximated per input element. The missing cost
+        # cannot distinguish window traversal from Python/dispatch overhead.
+        ops = (census or {}).get("op_histogram", {}).get(n, {})
+        if (
+            cls["type"] == "overhead"
+            and not cls.get("host_bound")
+            and ops
+            and all(op.startswith("aten.") and "_pool" in op for op in ops)
+        ):
+            cls["type"] = "unknown"
+            cls["reason"] = "Pooling cost is approximate. Unexplained time alone cannot establish overhead."
         flagged = bool(rs["ci_low"][j] >= tau)
         stab = float(np.mean(rs["boots"][:, j] >= tau)) if flagged else float(rs["p_topk"][j])
         rows.append(

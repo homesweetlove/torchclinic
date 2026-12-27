@@ -10,10 +10,12 @@ from torchclinic.core.result import AnalysisResult
 from torchclinic.core.utils import first_tensor
 
 
-def diagnose(model: nn.Module, sample_input: Any, *, warmup: int = 3, iterations: int = 30) -> AnalysisResult:
+def diagnose(
+    model: nn.Module, sample_input: Any, *, warmup: int = 3, iterations: int = 30, verbose: bool = False
+) -> AnalysisResult:
     """Profile a representative inference batch. Tuples/lists unpack as args, mappings as kwargs.
 
-    Runs trusted model code repeatedly. Use Doctor for training or comparison trials.
+    Set verbose=True for stage progress. Runs trusted model code repeatedly. Use Doctor for training or comparison trials.
     """
     if not isinstance(model, nn.Module):
         raise TypeError("Expected a torch.nn.Module instance. Pass model, not its state_dict or class.")
@@ -24,7 +26,7 @@ def diagnose(model: nn.Module, sample_input: Any, *, warmup: int = 3, iterations
         raise ValueError("warmup and iterations must be integers")
     cfg = AnalysisConfig(warmup=warmup, iterations=iterations, max_channels_for_similarity=0)
     device = None if any(True for _ in model.parameters()) or any(True for _ in model.buffers()) else sample.device
-    doctor = Doctor(model, cfg, device=device)
+    doctor = Doctor(model, cfg, device=device, verbose=verbose)
     if doctor.device.type not in {"cpu", "cuda"}:
         raise ValueError("Use a CPU or CUDA model for synchronized timing. Move the model and inputs first.")
     return doctor.analyze(sample_input, trials=False, inference_only=True)

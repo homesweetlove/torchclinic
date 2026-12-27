@@ -111,7 +111,7 @@ def build_recommendations(r: dict[str, Any]) -> list[dict[str, Any]]:
                     "overhead": f"only {expl * 100 if expl else 0:.0f}% of its time is explained by FLOPs/bytes",
                     "unknown": "varying module call counts"
                     if row.get("dynamic_calls")
-                    else "insufficient operator or device evidence",
+                    else row.get("reason", "insufficient operator or device evidence"),
                 }.get(typ, ""),
                 {
                     "exclusive_ms": row["exclusive_ms"],
@@ -294,7 +294,7 @@ def build_recommendations(r: dict[str, Any]) -> list[dict[str, Any]]:
         )
     # 4. utilisation / pruning (CEA) -------------------------------------------------------
     for g in (r.get("efficiency") or {}).get("groups", [])[:8]:
-        if r.get("inference_only") or g["removable_fraction"] < 0.05:
+        if r.get("inference_only") or g["evidence"] == "insufficient" or g["removable_fraction"] < 0.05:
             continue
         recs.append(
             _rec(

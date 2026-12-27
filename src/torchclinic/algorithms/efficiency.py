@@ -67,7 +67,7 @@ def analyze_efficiency(
         saving = r * cost_ms
         stab = a.get("fold_stability")
         n = a.get("batches", 0)
-        if fam == "relu" and not a.get("evidence_sufficient", False):
+        if not a.get("evidence_sufficient", False):
             level = "insufficient"
         else:
             level = evidence_level(stab if stab is not None else (1.0 if r == 0 else None), n)
@@ -90,7 +90,10 @@ def analyze_efficiency(
                 "kind": "estimated",
             }
         )
-    groups.sort(key=lambda g: -g["est_saving_ms"])
+    groups.sort(key=lambda g: (g["evidence"] == "insufficient", -g["est_saving_ms"]))
+    for group in groups:
+        if group["evidence"] == "insufficient":
+            group["est_saving_ms"] = group["est_saving_share"] = None
     hw = {}
     if census and timing and peaks:
         for n, ex in census.get("exclusive", {}).items():
