@@ -12,6 +12,8 @@
 
 [한국어](README.ko.md) · [ResNet-18 CPU report](https://homesweetlove.github.io/torchclinic.html) · [Quickstart example](examples/quickstart.py) · [Technical report](docs/technical_report.md)
 
+![torchclinic demo](docs/demo.gif)
+
 </div>
 
 TorchClinic hooks `nn.Module` layers, times exclusive and inclusive work, counts FLOPs/MACs, tracks memory and saved activations, scores activation utilisation, and writes JSON / CSV / HTML diagnostics. Every finding carries an evidence level; weak findings are marked *needs verification*. Analysis restores weights, train/eval mode, `requires_grad`, `.grad`, and hooks.
