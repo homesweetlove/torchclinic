@@ -1,0 +1,23 @@
+name: Bug or unexpected diagnosis
+description: Reproduce a failure without private inputs
+body:
+  - type: textarea
+    id: reproduce
+    attributes:
+      label: Minimal model, synthetic input and command
+      description: Remove credentials, private paths, trained weights and dataset contents.
+      render: python
+    validations:
+      required: true
+  - type: textarea
+    id: observed
+    attributes:
+      label: Expected and actual behavior, including stage errors
+    validations:
+      required: true
+  - type: textarea
+    id: runtime
+    attributes:
+      label: OS, Python, PyTorch, TorchClinic, device, dtype, warm-ups and repetitions
+    validations:
+      required: true

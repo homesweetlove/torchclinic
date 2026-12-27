@@ -182,3 +182,7 @@ hide trade-offs.
 
 **Limitations.** Effort and risk are coarse, rule-assigned ordinals. They are
 not measured.
+
+## 0.2 inference alert policy
+
+The 0.1 equations above still define raw MMBD. Only the quick inference path qualifies alerts. Let L count observed non-root modules, including containers. For 2 ≤ L ≤ 10 use max(tau, 1.5 / L), otherwise tau. Require the lower share bound to meet this threshold and the mean exclusive time to exceed max(0, hooked median − plain median) / max(1,L). Suppress the container root when children ran. Retain raw flags and all ranks. Root-only models can still report a whole-model hotspot. The floor assumes uniform instrumentation cost and may miss real work. Dynamic paths affect L. A change from 10 to 11 participants is discontinuous. DCE still describes the raw measurement. CEA and OPR remain research heuristics. Quick reports suppress pruning recommendations, correlation and estimated speedups. See [paired evaluation](../benchmarks/README.md).

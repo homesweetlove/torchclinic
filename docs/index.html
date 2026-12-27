@@ -1,0 +1,21 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>TorchClinic · PyTorch diagnostics</title>
+<style>
+:root{color-scheme:light dark;--link:#075fcb;--line:#dbe1eb;font:17px/1.6 system-ui,sans-serif}
+@media(prefers-color-scheme:dark){:root{--link:#77b6ff;--line:#333}}
+body{margin:auto;padding:4vw 6vw;max-width:1060px}a{color:var(--link)}nav{display:flex;justify-content:space-between;border-bottom:1px solid var(--line);padding-bottom:16px}h1{font-size:clamp(44px,7vw,83px);line-height:1;letter-spacing:-.06em;margin:64px 0 20px}h2{letter-spacing:-.035em}p{max-width:740px}pre{border-left:3px solid var(--link);padding:0 16px;overflow:auto;font-size:15px}img{width:100%;border:1px solid var(--line);margin-top:20px}strong a{display:inline-block;padding:10px 18px;background:#075fcb;color:white;text-decoration:none;border-radius:8px}
+</style>
+<nav><b>TorchClinic</b><a href="https://github.com/homesweetlove/torchclinic/tree/feature/clinic-quickstart">GitHub ↗</a></nav>
+<h1>Profile a forward pass.</h1>
+<p>Measure latency, inspect module costs and see the evidence behind an optimization suggestion. The report runs offline.</p>
+<strong><a href="demo.html">Explore the CPU report →</a></strong>
+<h2>Start with your model</h2>
+<p>Install PyTorch for your device and run this from the candidate checkout.</p>
+<pre>python -m pip install .</pre>
+<pre>import torchclinic
+report = torchclinic.diagnose(model, sample_input)
+report.show()
+report.save("report.html")</pre>
+<p>Use a tuple for positional inputs and a dict for keyword inputs. Check the unhooked latency first. Hooks may alter execution. The ranking reports exclusive time and bootstrap intervals. Validate changes on a copy.</p>
+<p><a href="assets/demo.json">Measured JSON</a> · <a href="https://github.com/homesweetlove/torchclinic/blob/feature/clinic-quickstart/docs/guide.md">API guide</a> · <a href="https://github.com/homesweetlove/torchclinic/tree/feature/clinic-quickstart/benchmarks">Benchmarks</a></p>
+<a href="demo.html"><img src="assets/report.png" alt="Open an ImageClassifier CPU report with 30 timed passes"></a></html>

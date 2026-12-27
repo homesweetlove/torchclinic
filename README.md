@@ -2,173 +2,84 @@
 
 [한국어](README.ko.md)
 
-[Open the ResNet-18 CPU report](https://homesweetlove.github.io/torchclinic.html) · [Example source](examples/quickstart.py)
+Find where a PyTorch forward pass spends time and decide what to profile next, with an offline report you can share.
 
-TorchClinic runs measurement-based diagnostics on PyTorch models.
+![TorchClinic · ImageClassifier · CPU](docs/assets/report.png)
 
-It tells you **where** time and memory go, **why**, how sure it is, and
-**what to try next**. Every finding states its evidence level, and anything
-not backed by enough evidence is labelled *needs verification*.
+[Watch the walkthrough](docs/assets/walkthrough.gif) · [Demo source](examples/diagnose.py) · [Measured JSON](docs/assets/demo.json) · [HTML file](docs/demo.html) · [Earlier ResNet-18 report](https://homesweetlove.github.io/torchclinic.html)
 
-> **[v0.1.0 · First public release](https://github.com/homesweetlove/torchclinic/releases/tag/v0.1.0)**. Formerly developed as *ModelDoctor*. Three
-> rounds of experiments (EXP-000 to EXP-017) were run on one NVIDIA GB10
-> (unified memory); rounds 2 and 3 were pre-registered with frozen code. All
-> results, including the hypotheses that were **not** supported, are in
-> [docs/technical_report.md](docs/technical_report.md). In short:
->
-> * On eight real architectures (ResNet-50, ConvNeXt-T, MobileNetV3, EfficientNet,
->   Swin-T, ViT-B/16, Transformer, UNet) the bottleneck detector found 90 % of
->   injected problems that cost ≥ 10 % of runtime, flagged none of 197 harmless
->   ones, and typed every detected one correctly. FLOPs or parameter rankings
->   found none of them.
-> * Bottleneck type (compute / memory / copy / transfer / overhead) was correct
->   for 99 % of synthetic bottlenecks whose regime is physically unambiguous.
-> * Recommendations backed by the tool's own measured trials were effective in
->   148/150 cases. Rule-only advice is reliable for activation checkpointing and
->   data movement, but the gradient-clipping rule fires far too often.
-> * Known weak spots: a fixed 10 % threshold over-flags blocks in small networks;
->   hooks disable PyTorch's fused Transformer path, so that path is not profiled;
->   activation hooks cost 1.9–6.4x. Results on other hardware are not validated.
+## Install the 0.2 candidate
 
-![Bottleneck detection methods compared in EXP-011](results/figures/exp011_mmbd_vs_baselines.png)
+Start with a [PyTorch build for your device](https://pytorch.org/get-started/locally/). With Git installed, run
 
-[Protocol and limitations](docs/technical_report.md) · [All figures](results/figures/)
+```bash
+python -m pip install "git+https://github.com/homesweetlove/torchclinic.git@feature/clinic-quickstart"
+```
 
-## What it measures
+From a local checkout use `python -m pip install .` or `python -m pip install ".[rss]"` for optional process memory readings. The core needs only torch and numpy. **Unpublished on PyPI.** Use `pip install torchclinic` only after the maintainers confirm an official release.
 
-| Area | What you get |
+## 30-second quick start
+
+```python
+import torch
+from torch import nn
+import torchclinic
+
+model = nn.Sequential(nn.Linear(128, 256), nn.ReLU(), nn.Linear(256, 10))
+sample_input = torch.randn(32, 128)
+report = torchclinic.diagnose(model, sample_input)
+report.show()
+report.save("report.html")
+report.save("report.json")
+```
+
+Open report.html locally. Replace the model and input with your own. A tuple or list supplies positional arguments. A dictionary supplies keyword arguments. Use a representative batch. Runtime depends on hardware and model size.
+
+## Reading the result
+
+The screenshot comes from the [CNN demo](examples/diagnose.py), seed 42, batch 8, 30 measured CPU passes. The tiny MLP above will produce different numbers.
+
+```text
+latency (batch 8): p50 13.176 ms  p95 25.988  p99 30.356
+features.1   72.6% [71.9,73.4]   9.4324 ms   hypothesis=compute   FLAG evidence=strong
+```
+
+The convolution accounts for 72.6% of the instrumented forward pass. Inspect it with torch.profiler. The interval describes time share. It says nothing about the speedup you could achieve.
+
+## What you get
+
+- Separate unhooked latency and hooked exclusive module timing, bootstrap intervals and a hook overhead estimate.
+- Tensor sizes, optional host RSS, CUDA allocator readings where available, activation distributions and unsupported operators.
+- Ranked actions with evidence and risk. The inference shortcut skips backward, channel correlation and copy trials. Save HTML, JSON or CSV.
+- Existing `Doctor` API for dataset analysis, training monitoring and measured what-if trials. Run `torchclinic env` to check your runtime.
+
+## Choosing a tool
+
+| Tool | Start here for |
 |---|---|
-| Structure | Params (own/total, trainable, shared), FLOPs and MACs per module (operator census, `2 FLOPs = 1 MAC`), execution order, data-flow edges, repeated blocks, unsupported ops listed explicitly |
-| Time | Forward (and optionally backward) time per module, **exclusive vs. inclusive**, P50/P95/P99/CV over many iterations. Uses CUDA events with one sync per iteration, and also records host (dispatch) time |
-| Memory | Parameters, gradients, optimizer state, saved activations, inference and training peaks, growth across iterations, batch-size scaling. Unified-memory devices (e.g. GB10) are detected and labelled. Each value is tagged *measured*, *estimated* or *unavailable* |
-| Utilisation | Dead, constant and redundant neurons/channels, decided statistically over many batches. Uses the rule of three on a design-effect–corrected effective sample size, and returns *insufficient evidence* when the data are too few or correlated |
-| Training stability | Exploding/vanishing gradients, NaN/Inf, abnormal update ratios, loss spikes, stagnation. Fixed thresholds **and** an adaptive robust baseline |
-| Diagnosis | Bottleneck location with bootstrap CIs, and bottleneck type (compute / memory / copy / transfer / overhead) against *measured* device peaks |
-| Recommendations | Problem, cause, evidence, action, expected effect, risk, evidence level and verification flag. Ordered by Pareto front, with no weighted score. What-if trials (AMP, channels_last, batch×2) run on a deep copy |
-| Reports | JSON, CSV, and a single self-contained HTML file (inline SVG, no network access) |
+| [PyTorch Profiler](https://docs.pytorch.org/docs/stable/profiler.html) | Operator traces, device activity and allocation events |
+| [torchinfo](https://github.com/TylerYep/torchinfo) | A compact architecture, shape and parameter summary |
+| [DeepSpeed Flops Profiler](https://deepspeed.readthedocs.io/en/latest/flops-profiler.html) | Module FLOPs, MACs, parameters and latency |
+| TorchClinic | Repeated inference measurements, share uncertainty and a shortlist of checks |
 
-The four analysis algorithms are documented in
-[docs/algorithms.md](docs/algorithms.md):
+## Evidence
 
-* Multi-Metric Bottleneck Detection (MMBD)
-* Compute Efficiency Analysis (CEA)
-* Diagnostic Confidence Estimation (DCE)
-* Optimization Priority Ranking (OPR)
+Ten architectures ran on Linux CPU with three seeds. In a separate test on 27 synthetic chains, the alert filter retained 18/18 injected delays and reduced false alerts from 10 to 0. This does not establish accuracy on natural models. The initial MLP diagnosis got slower (35.94 → 44.77 ms). After disabling single-batch correlation the follow-up measured 33.71 → 17.48 ms, with a larger hook delta. ViT ranked a different module first on each seed. [Protocol, raw runs and regressions](benchmarks/README.md).
 
-## Install
+The original EXP-000–017 used a single GB10 for GPU runs. EXP-003 did not establish an F1 advantage over the traffic baseline. EXP-017 found excessive clipping advice. [Historical results](EXPERIMENTS.md) · [Original data](https://github.com/homesweetlove/torchclinic/releases/tag/v0.1.0).
 
-```bash
-git clone https://github.com/homesweetlove/torchclinic.git && cd torchclinic   # clone first
-python -m pip install -e ".[examples]"  # includes torchvision for the ResNet-18 example and CLI
-pip install -e ".[monitor]"      # + psutil / NVML resource sampling
-pip install -e ".[dev]"          # + tests, lint, build
-```
+## Compatibility and limits
 
-Requirements: Python ≥ 3.10 and PyTorch ≥ 2.2. CUDA is optional; on CPU,
-host timers are used.
+Declared minimums are Python 3.10, PyTorch 2.2 and NumPy 1.24. This run used Linux x86-64, Python 3.12.16 and PyTorch 2.16.0+cpu. Windows and macOS are CI targets. This run did not validate CUDA or the minimum versions.
 
-For models that do not use torchvision, the minimal install is `python -m pip install -e .`.
+Use trusted eager models on a single CPU or CUDA device. Hooks can disable fused Transformer paths. Functional work may land on the parent. Evidence describes stability, and type is a hypothesis. One batch cannot establish dead units. CPU allocator peaks are unavailable. RSS overlaps other allocations. CUDA peak counters reset during analysis. Model code runs repeatedly and may have side effects.
 
-### Verify CUDA on a GPU host
+## Documentation and contributing
 
-With the development dependencies and CUDA-enabled PyTorch installed, run the following from the repository root. This checks end-to-end diagnosis, LSTM backward stages and device transfers. The command reports an error when CUDA is unavailable.
+[API guide](docs/guide.md) · [Algorithms](docs/algorithms.md) · [Research report](docs/technical_report.md) · [Reproduction](REPRODUCIBILITY.md) · [Roadmap](docs/roadmap.md)
 
-```sh
-python -m pytest -q -m cuda --require-cuda
-```
-
-## Quick start
-
-Run the CPU example and open `reports/resnet18/report.html` in a browser. The `resnet18-cpu-example` artifact in [CI](https://github.com/homesweetlove/torchclinic/actions/workflows/ci.yml) contains the same report formats. This example uses random weights and inputs. Timings depend on the host.
-
-```bash
-python examples/quickstart.py --device cpu --out reports/resnet18
-```
-
-### Python API
-
-```python
-import torch, torchvision
-from torchclinic import Doctor, AnalysisConfig
-
-model = torchvision.models.resnet18()
-x = torch.randn(8, 3, 224, 224)
-
-doctor = Doctor(model, AnalysisConfig(mode="standard", iterations=50))
-result = doctor.analyze(x, extra_batches=[torch.randn(8, 3, 224, 224) for _ in range(8)])
-
-result.summary()            # console summary
-result.recommendations()    # prioritised, evidence-annotated
-result.export_all("report") # report.json / report.csv / report.html
-```
-
-`analyze` leaves the model exactly as it found it: weights, train/eval mode,
-`requires_grad`, `.grad` and hooks are all restored. Each analysis stage is
-isolated, so if one stage fails it is recorded in `result["errors"]` and the
-rest of the report is still produced.
-
-Training monitoring:
-
-```python
-with doctor.monitor_training(loss):
-    loss.backward()
-    optimizer.step()
-...
-doctor.training_report().recommendations()
-```
-
-Datasets:
-
-```python
-result = doctor.analyze_dataset(dataloader, max_batches=50)
-```
-
-## CLI
-
-```bash
-torchclinic analyze --model torchvision:resnet18 --input-shape 8,3,224,224 --out reports/r18
-torchclinic analyze --model mypkg.models:build --weights w.pt --input-shape 4,128 --input-dtype long --mode detailed
-torchclinic env
-```
-
-`--weights` is loaded with `torch.load(..., weights_only=True)`.
-
-## Measurement notes and limits
-
-* Module times come from forward hooks. Work done outside module boundaries is attributed to the parent's *exclusive* time. Custom CUDA extensions and compiled graphs are opaque to the FLOP census and are listed under `unsupported_ops`.
-* Hook overhead is measured and reported (`result["hook_overhead"]`); see EXP-008.
-* Attaching forward hooks turns off PyTorch's fused fast path of `nn.TransformerEncoderLayer` in eval mode, so for those models the profiled path is the unfused one.
-* Gradient-explosion advice from the training monitor is conservative to the point of over-firing (EXP-017); treat it as a hint and confirm with a short trial.
-* On unified-memory devices, "GPU memory" and host memory share one pool. TorchClinic reports allocator statistics and labels the memory model, and does not claim a separate dedicated-memory budget.
-* Evidence levels are **not probabilities**. They summarise the stability of a finding under resampling (DCE).
-* Low utilisation is never reported as "unnecessary" by itself. Pruning recommendations carry risk and *needs verification* flags.
-
-## Reproducing the experiments
-
-See [REPRODUCIBILITY.md](REPRODUCIBILITY.md) and [EXPERIMENTS.md](EXPERIMENTS.md).
-All main experiments run inside the GNU Screen session `pm`
-(`scripts/start_screen.sh`). Each run stores its own code snapshot, command,
-config, environment, raw data, resource trace and terminal logs.
-
-### Raw data
-The raw measurements of all experiments (EXP-000 to EXP-017, 42 MB, CC BY 4.0) are attached to the
-[v0.1.0 release](https://github.com/homesweetlove/torchclinic/releases/tag/v0.1.0) as
-`torchclinic-rawdata-20261215.tar.gz`. To rebuild every table from them:
-```bash
-python -m pip install -e ".[experiments]"
-tar xzf torchclinic-rawdata-20261215.tar.gz --strip-components=1
-python -m experiments.analysis.make_results
-python -m experiments.analysis.make_results_v2
-python -m experiments.analysis.make_results_v3
-```
-Machine paths and account names in the raw files were redacted; see `DATA_README.md` inside the archive.
-
-## Related tools
-
-See [docs/related_work.md](docs/related_work.md) for a comparison with PyTorch
-Profiler, torchinfo, THOP, fvcore, the DeepSpeed FLOPs profiler, ptflops,
-Torch-Pruning, TensorBoard and Nsight.
+[Contribute](CONTRIBUTING.md) with a minimal reproduction, a test and the measurement conditions. [Security](SECURITY.md) · [Conduct](CODE_OF_CONDUCT.md)
 
 ## License
 
-MIT. See [LICENSE](LICENSE).
+[MIT](LICENSE) for the code. The historical raw data archive is CC BY 4.0.
