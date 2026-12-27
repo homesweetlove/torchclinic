@@ -1,11 +1,11 @@
 [build-system]
-requires = ["setuptools>=68", "wheel"]
+requires = ["setuptools>=84.1"]
 build-backend = "setuptools.build_meta"
 
 [project]
 name = "torchclinic"
 dynamic = ["version"]
-description = "Measurement-based diagnostics for PyTorch models: layer timing, memory, activation utilisation, training stability and evidence-annotated recommendations."
+description = "Find PyTorch inference hotspots with repeated timing, activation statistics and an offline report."
 readme = "README.md"
 requires-python = ">=3.10"
 license = "MIT"
@@ -21,6 +21,8 @@ classifiers = [
 dependencies = ["torch>=2.2", "numpy>=1.24"]
 
 [project.optional-dependencies]
+rss = ["psutil>=5.9"]
+browser = ["playwright>=1.48"]
 examples = ["torchvision>=0.17"]
 monitor = ["psutil>=5.9", "nvidia-ml-py>=12"]
 experiments = ["pandas>=2", "scipy>=1.10", "matplotlib>=3.7", "pyyaml>=6", "torchvision>=0.17", "psutil>=5.9", "nvidia-ml-py>=12"]
@@ -31,6 +33,8 @@ dev = ["pytest>=7", "pytest-cov", "ruff>=0.4", "mypy>=1.8", "build", "twine"]
 torchclinic = "torchclinic.cli.main:main"
 
 [project.urls]
+Documentation = "https://github.com/homesweetlove/torchclinic/tree/main/docs"
+Changelog = "https://github.com/homesweetlove/torchclinic/blob/main/CHANGELOG.md"
 Homepage = "https://github.com/homesweetlove/torchclinic"
 Repository = "https://github.com/homesweetlove/torchclinic"
 Issues = "https://github.com/homesweetlove/torchclinic/issues"

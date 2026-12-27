@@ -16,13 +16,20 @@ jobs:
           python-version: ${{ matrix.python }}
       - run: pip install torch torchvision --index-url https://download.pytorch.org/whl/cpu
       - run: python -m pip install -e ".[dev,monitor,examples,experiments]"
-      - run: ruff check src tests experiments examples
-      - run: ruff format --check src tests experiments examples
+      - run: ruff check src tests experiments examples benchmarks scripts/smoke_install.py scripts/check_report.py
+      - run: ruff format --check src tests experiments examples benchmarks scripts/smoke_install.py scripts/check_report.py
+      - if: matrix.python == '3.12'
+        run: mypy src
+      - if: matrix.python == '3.12'
+        run: |
+          python -m pip install playwright
+          python -m playwright install --with-deps chromium --only-shell
+          python scripts/check_report.py
       - name: Run CPU tests including experiment helpers
         run: |
           # Local installs may omit these optional imports, but CI must exercise them.
           python -c "from experiments.common import evalbn, models"
-          python -m pytest -q -rs
+          python -m pytest -q -rs --cov=torchclinic --cov-report=term-missing
       - name: Verify GPU test selection and reject false success on a CPU runner
         run: |
           python -m pytest -q --collect-only -m cuda | tee selected.txt
@@ -48,3 +55,32 @@ jobs:
           path: reports/resnet18/report.*
           if-no-files-found: error
           retention-days: 14
+  distribution:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
+        with:
+          python-version: '3.12'
+      - run: python -m pip install build twine
+      - run: python -m build
+      - shell: bash
+        run: |
+          set -eu
+          python -m twine check --strict dist/*
+          for file in dist/*.whl dist/*.tar.gz; do
+            python -m venv --clear smoke
+            py=smoke/bin/python
+            if [[ "$RUNNER_OS" == Windows ]]; then py=smoke/Scripts/python.exe; fi
+            if [[ "$RUNNER_OS" != macOS ]]; then
+              "$py" -m pip install torch --index-url https://download.pytorch.org/whl/cpu
+            fi
+            "$py" -m pip install "$file"
+            "$py" -m pip check
+            "$py" -I scripts/smoke_install.py
+          done

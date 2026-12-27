@@ -93,7 +93,9 @@ def build_recommendations(r: dict[str, Any]) -> list[dict[str, Any]]:
             if typ == "compute":
                 action = "Use torch.profiler to identify the dominant CPU operator. Compare thread counts at a fixed batch size and check output quality."
             elif typ == "overhead":
-                action = "Inspect Python loops and small operators with torch.profiler. Compare a vectorized version without hooks."
+                action = (
+                    "Inspect Python loops and small operators with torch.profiler. Compare a vectorized version without hooks."
+                )
         expl = row.get("explained")
         recs.append(
             _rec(

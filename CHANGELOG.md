@@ -1,6 +1,13 @@
 # Changelog
 
-## 0.1.0 (unreleased)
+## 0.2.0 (unreleased)
+
+- Add diagnose, show and save. The new inference path omits backward, copy trials and quadratic channel similarity. Doctor remains available.
+- Preserve raw MMBD flags and qualify quick alerts using share and estimated instrumentation cost. See benchmarks/README.md for tradeoffs, including regressions.
+- Restore random states and gradient references, reduce bootstrap scratch memory, and record events on the selected CUDA stream.
+- Add a local interactive HTML report, bilingual onboarding, benchmark replay, distribution smoke tests and manual Trusted Publishing.
+
+## 0.1.0
 
 * Ran the pre-registered v3 round (EXP-015 to EXP-017, `docs/preregistration_v3.md`, `scripts/run_v3.sh`): bottleneck typing against the roofline regime, real architectures with injected anti-patterns, and discrimination of rule-based recommendations; 5 of 7 hypotheses supported (technical report §5.11). EXP-016 stopped on an experiment-code bug (wrapped children of `nn.TransformerEncoderLayer` break its fused fast path) and was resumed for the two remaining models (`scripts/run_v3_resume.sh`, amendment A1-v3); `make_results_v3.py` merges the two runs.
 * census: FLOPs for fused attention (`_native_multi_head_attention`, CPU flash attention), estimated FLOPs for normalisation / reduction / softmax / pooling, and zero FLOPs for pure data movement, so transformer and CNN totals no longer omit these ops (`tests/unit/test_census_extra_flops.py`).
