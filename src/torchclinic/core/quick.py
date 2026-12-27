@@ -18,11 +18,13 @@ def diagnose(
     iterations: int | None = None,
     verbose: bool = False,
     fast: bool = False,
+    adaptive: bool = False,
     seed: int = 0,
 ) -> AnalysisResult:
     """Profile a representative inference batch. Tuples/lists unpack as args, mappings as kwargs.
 
     fast=True defaults to 10 passes per stage instead of 30. An explicit iterations value wins.
+    adaptive=True uses 10 latency passes and extends ambiguous module rankings from 10 to 30 passes.
     Set verbose=True for stage progress. Runs trusted model code repeatedly. Use Doctor for training or comparison trials.
     """
     if not isinstance(model, nn.Module):
@@ -32,6 +34,12 @@ def diagnose(
         raise ValueError("Include a tensor in sample_input (Tensor, tuple/list of arguments or dict of keywords).")
     if type(fast) is not bool:
         raise TypeError("fast must be True or False")
+    if type(adaptive) is not bool:
+        raise TypeError("adaptive must be True or False")
+    if adaptive:
+        if fast or iterations is not None:
+            raise ValueError("adaptive uses its own measurement budget. Omit fast and iterations.")
+        iterations = 10
     if iterations is None:
         iterations = 10 if fast else 30
     if any(type(v) is not int for v in (warmup, iterations)):
@@ -41,7 +49,7 @@ def diagnose(
     doctor = Doctor(model, cfg, device=device, verbose=verbose)
     if doctor.device.type not in {"cpu", "cuda"}:
         raise ValueError("Use a CPU or CUDA model for synchronized timing. Move the model and inputs first.")
-    report = doctor.analyze(sample_input, trials=False, inference_only=True)
+    report = doctor.analyze(sample_input, trials=False, inference_only=True, adaptive=adaptive)
     report.data["fast"] = fast
     if fast:
         report.data["notes"].insert(

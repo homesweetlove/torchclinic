@@ -27,7 +27,7 @@ from typing import Any
 
 import numpy as np
 
-from torchclinic.algorithms.confidence import evidence_level, rank_stability
+from torchclinic.algorithms.confidence import evidence_level, rank_candidates, rank_stability
 
 
 def classify(
@@ -151,7 +151,14 @@ def detect(
                 **cls,
             }
         )
-    return {"tau": tau, "k": k, "iterations": n_iter, "ranking": rows, "flagged": [r["layer"] for r in rows if r["flagged"]]}
+    return {
+        "tau": tau,
+        "k": k,
+        "iterations": n_iter,
+        "ranking": rows,
+        "rank_candidates": rank_candidates(names, shares, rs["boots"]),
+        "flagged": [r["layer"] for r in rows if r["flagged"]],
+    }
 
 
 # --- single-metric baselines (used in EXP-003 / EXP-006) ----------------------------

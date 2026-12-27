@@ -40,6 +40,12 @@ For a first look, use `torchclinic.diagnose(model, sample_input, fast=True)` or 
 
 The hook delta compares the median hooked root duration with the median unhooked latency. Its 95% interval resamples contiguous blocks independently in each series (at least 10 valid timings each and 100 resamples). It excludes drift between runs and cannot establish a speedup. With insufficient evidence, exported removal fractions are `null`. Raw observations remain in `report.data`.
 
+### Adaptive ranking
+
+Use `torchclinic.diagnose(model, sample_input, adaptive=True)` or CLI `--adaptive` without fast mode or an explicit iteration count. Latency always uses 10 measured passes. Module timing starts at 10 and adds 20 passes once if there is no unique leading candidate. The pilot samples are retained. Check `report["adaptive"]` for the actual count. Treat intervals after this selection as exploratory.
+
+In all modes, `bottlenecks.rank_candidates` includes the leader and positive-share modules within 5% of its mean share or whose paired bootstrap gap has a nonpositive 2.5th percentile. The container root is excluded when children run. This shortlist does not change alerts. A hook interval spanning 50 percentage points triggers a warning. Both cutoffs are heuristics. Confirm findings with fixed-length runs.
+
 ## Reading the result
 
 The screenshot comes from the [CNN demo](examples/diagnose.py), seed 42, batch 8, 30 measured CPU passes. The tiny MLP above will produce different numbers.

@@ -127,11 +127,13 @@ def overview(data: dict[str, Any]) -> str:
     s = data.get("structure", {})
     name = escape(str(data.get("model_name", "Model")))
     label = "Inference" if data.get("inference_only") else "Model analysis"
+    if data.get("adaptive"):
+        label += f" · Adaptive mode · {int(data['adaptive']['module_passes'])} module passes"
     if data.get("fast"):
         label += " · Fast mode"
     out = NAV + f"<header><div><small>{label} / {escape(str(dev.get('type', '')).upper())}</small><h1>{name}</h1>"
     if lat:
-        out += f"<div class='muted'>Batch {data.get('batch_size')} · {lat['n']} passes · {data['warmup']} warm-ups</div>"
+        out += f"<div class='muted'>Batch {data.get('batch_size')} · {lat['n']} latency passes · {data['warmup']} warm-ups</div>"
     out += f"</div><div class='muted'>PyTorch {escape(str(env.get('torch', '—')))} · {escape(str(dev.get('name', '—')))}</div></header>"
     if lat:
         stats = [

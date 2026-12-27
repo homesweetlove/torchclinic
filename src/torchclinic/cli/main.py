@@ -81,15 +81,20 @@ def cmd_analyze(a: argparse.Namespace) -> int:
             else:
                 yield torch.randn(shape, generator=g).to(dtype)
 
-    if a.fast:
+    if a.fast or a.adaptive:
         from torchclinic import diagnose
 
+        if a.adaptive and a.iterations is not None:
+            raise SystemExit("Omit --iterations with --adaptive.")
         if a.mode != "standard" or a.batch_scaling or a.activation_batches is not None:
-            raise SystemExit("--fast is inference only. Omit --mode detailed, --batch-scaling and --activation-batches.")
+            raise SystemExit(
+                "--fast or --adaptive is inference only. Omit --mode detailed, --batch-scaling and --activation-batches."
+            )
         res = diagnose(
             model,
             x,
-            fast=True,
+            fast=a.fast,
+            adaptive=a.adaptive,
             seed=a.seed,
             warmup=3 if a.warmup is None else a.warmup,
             iterations=a.iterations,
@@ -139,7 +144,9 @@ def main(argv: list[str] | None = None) -> int:
     an.add_argument("--dtype", default="float32")
     an.add_argument("--device", default="auto")
     an.add_argument("--mode", choices=["standard", "detailed"], default="standard")
-    an.add_argument("--fast", action="store_true", help="Quick inference only, 3 warm-ups and 10 passes by default")
+    preset = an.add_mutually_exclusive_group()
+    preset.add_argument("--adaptive", action="store_true", help="Use 10 latency passes and 10 or 30 module passes")
+    preset.add_argument("--fast", action="store_true", help="Quick inference only, 3 warm-ups and 10 passes by default")
     an.add_argument("--warmup", type=int)
     an.add_argument("--iterations", type=int)
     an.add_argument("--activation-batches", type=int, help="extra random batches for activation statistics")

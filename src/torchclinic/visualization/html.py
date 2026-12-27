@@ -133,12 +133,23 @@ def render_html(result: Any) -> str:
     ]
     bn = d.get("bottlenecks")
     if bn:
+        candidates = bn.get("rank_candidates", [])
+        if len(candidates) > 1:
+            parts.append(
+                f"<details open><summary>Uncertain leader · {len(candidates)} candidates</summary>"
+                + "<p>Similar time shares or overlapping paired estimates. These are ranking candidates, not alerts.</p>"
+                + "<p>"
+                + ", ".join(_e(n) for n in candidates)
+                + "</p></details>"
+            )
         threshold = bn.get("alert_threshold", bn["tau"])
         delta = d.get("hook_overhead", {}).get("overhead_ratio")
         overhead = f"Hook delta {delta:+.1%}." if delta is not None else "Hook delta unavailable."
         ci = d.get("hook_overhead", {}).get("overhead_ratio_ci95")
         if ci:
             overhead += f" Within-run 95% CI [{ci[0]:+.1%}, {ci[1]:+.1%}] excludes between-run drift."
+            if ci[1] - ci[0] >= 0.5:
+                overhead += " Wide interval. Repeat under stable load."
         elif delta is not None:
             overhead += " Within-run 95% CI unavailable (needs 10 valid passes per stage and 100 resamples)."
         parts.append(

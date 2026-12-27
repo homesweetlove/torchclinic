@@ -14,7 +14,7 @@ import torch
 from torch import nn
 
 from torchclinic.algorithms.bottleneck import detect, qualify_alerts
-from torchclinic.algorithms.confidence import hook_interval
+from torchclinic.algorithms.confidence import bootstrap_shares, hook_interval, rank_candidates
 from torchclinic.algorithms.efficiency import analyze_efficiency
 from torchclinic.analyzers.activation import ActivationAnalyzer
 from torchclinic.analyzers.gradient import TrainingMonitor
@@ -146,6 +146,7 @@ class Doctor:
         batch_sizes: list[int] | None = None,
         trials: bool = True,
         inference_only: bool = False,
+        adaptive: bool = False,
         input_fn: Callable[[Any], Any] | None = None,
     ) -> AnalysisResult:
         cfg = self.config
@@ -153,6 +154,8 @@ class Doctor:
         iterations = cfg.iterations if iterations is None else iterations
         if type(warmup) is not int or type(iterations) is not int:
             raise ValueError("warmup and iterations must be integers")
+        if adaptive and (not inference_only or iterations != 10 or not cfg.layer_timing):
+            raise ValueError("Use diagnose(adaptive=True) for adaptive inference.")
         if warmup < 0:
             raise ValueError("warmup must be >= 0")
         if iterations < 2:
@@ -168,7 +171,10 @@ class Doctor:
             raise ValueError("Model device changed. Construct Doctor again after moving your model.")
         if any(torch.nn.parameter.is_lazy(t) for t in itertools.chain(self.model.parameters(), self.model.buffers())):
             raise ValueError("Initialize lazy layers with a representative forward pass before diagnosis.")
-        x = move_to(sample_input, dev, private=True)
+        try:
+            x = move_to(sample_input, dev, private=True)
+        except (torch.cuda.OutOfMemoryError, MemoryError) as exc:
+            raise type(exc)(f"TorchClinic input copy ran out of memory. Reduce batch size. {exc}") from exc
         if next(tensors_in(x), None) is None:
             raise ValueError("sample_input contains no tensor")
         if batch_size_of(x) == 0:
@@ -194,8 +200,10 @@ class Doctor:
                 self._log(f"stage {name} ...")
                 try:
                     yield
-                except (torch.cuda.OutOfMemoryError, MemoryError):
-                    raise
+                except (torch.cuda.OutOfMemoryError, MemoryError) as exc:
+                    raise type(exc)(
+                        f"TorchClinic stage '{name}' ran out of memory. Reduce batch size or input length. {exc}"
+                    ) from exc
                 except Exception as exc:  # isolate failures per stage
                     data.setdefault("errors", []).append({"stage": name, "error": f"{type(exc).__name__}: {exc}"})
                     warnings.warn(f"torchclinic stage '{name}' failed: {exc}", stacklevel=3)
@@ -225,8 +233,10 @@ class Doctor:
                 try:
                     with torch.inference_mode():
                         call_model(self.model, x)
-                except (torch.cuda.OutOfMemoryError, MemoryError):
-                    raise
+                except (torch.cuda.OutOfMemoryError, MemoryError) as exc:
+                    raise type(exc)(
+                        f"TorchClinic initial forward ran out of memory. Reduce batch size or input length. {exc}"
+                    ) from exc
                 except Exception as exc:
                     raise ValueError(
                         f"Forward failed. Check sample_input shape, dtype and arguments (tuple for positional, dict for keywords): {exc}"
@@ -261,6 +271,27 @@ class Doctor:
                 with stage("layer_timing"):
                     timer = LayerTimer(self.model, dev, leaf_only=cfg.leaf_only_timing)
                     timer.run(x, warmup, iterations)
+                    if adaptive:
+                        check_inputs()
+                        labels, exclusive = timer.matrix()
+                        totals = np.asarray([it["(root)"]["inclusive"] for it in timer.iterations])
+                        if not np.all(np.isfinite(totals) & (totals > 0)):
+                            raise RuntimeError("Invalid adaptive pilot duration.")
+                        pilot = exclusive / totals[:, None]
+                        candidates = rank_candidates(labels, pilot, bootstrap_shares(pilot, cfg.bootstrap, cfg.seed))
+                        extend = len(candidates) != 1
+                        if extend:
+                            self._log("Ambiguous ranking. Collecting 20 additional module passes.")
+                            timer.run(x, 0, 20)
+                        data["adaptive"] = {
+                            "pilot_candidates": candidates,
+                            "extended": extend,
+                            "module_passes": len(timer.iterations),
+                        }
+                        data["notes"].append(
+                            "Adaptive sampling. Intervals after selection are exploratory. Confirm with a fixed run."
+                        )
+                        del pilot, exclusive
                     root = np.asarray([it["(root)"]["inclusive"] for it in timer.iterations])
                     if not np.all(np.isfinite(root) & (root > 0)):
                         raise RuntimeError("Invalid root duration. Increase the workload for module timing.")
@@ -279,6 +310,11 @@ class Doctor:
                         "overhead_ratio": hooked / lat["p50"] - 1 if lat.get("p50") else None,
                         "kind": "measured",
                     }
+                    interval = data["hook_overhead"]["overhead_ratio_ci95"]
+                    if interval and interval[1] - interval[0] >= 0.5:
+                        data.setdefault("notes", []).append(
+                            "Wide hook interval (at least 50 percentage points). Repeat under stable load."
+                        )
                 if cfg.backward_timing and trainable and "timing" in data:
                     with stage("backward_timing"), backward_capable(self.model):
                         bt = LayerTimer(self.model, dev, leaf_only=True, backward=True)

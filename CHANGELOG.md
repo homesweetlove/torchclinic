@@ -2,6 +2,8 @@
 
 ## 0.2.0 (unreleased)
 
+- Add adaptive module timing, ranking candidates, wide hook interval warnings and stage-specific out-of-memory errors.
+
 - Add opt-in fast inference (`fast=True`, CLI `--fast`) and within-run bootstrap intervals for median hook overhead.
 - Export null removal estimates when evidence is insufficient. Python callers can inspect original observations in `report.data`.
 - Include resized inputs in batch memory peaks and withhold extrapolation after allocation failure or flat measurements.

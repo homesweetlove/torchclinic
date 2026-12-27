@@ -105,9 +105,14 @@ def calibration_table(stabilities: list[float], correct: list[bool], bins: int =
     return {"bins": rows, "ece": float(ece), "n": int(len(s))}
 
 
-def hook_interval(hooked: np.ndarray, baseline: list[float], reps: int, seed: int) -> list[float] | None:
+def hook_interval(
+    hooked: np.ndarray | list[float], baseline: np.ndarray | list[float], reps: int, seed: int
+) -> list[float] | None:
     """Within-run percentile CI. The two passes are sequential, not paired."""
+    hooked = np.asarray(hooked, dtype=float)
     base = np.asarray(baseline, dtype=float)
+    if hooked.ndim != 1 or base.ndim != 1:
+        return None
     if reps < 100 or min(len(hooked), len(base)) < 10:
         return None
     rng = np.random.default_rng(seed)
@@ -127,3 +132,21 @@ def hook_interval(hooked: np.ndarray, baseline: list[float], reps: int, seed: in
         return None
     bounds = np.percentile(medians(hooked) / medians(base) - 1, [2.5, 97.5])
     return [float(v) for v in bounds]
+
+
+def rank_candidates(names: list[str], shares: np.ndarray, boots: np.ndarray) -> list[str]:
+    """Exploratory shortlist. Pair modules within each bootstrap draw, excluding the container."""
+    means = shares.mean(axis=0)
+    order = [j for j in np.argsort(-means) if names[j] != "(root)" or len(names) == 1]
+    if not order or means[order[0]] <= 0:
+        return []
+    first = order[0]
+    # Keep close runners-up or modules that can overtake the observed leader.
+    # Chunk the paired differences to avoid another full bootstrap matrix.
+    selected: list[str] = []
+    for start in range(0, len(order), 128):
+        idx = order[start : start + 128]
+        gaps = boots[:, first, None] - boots[:, idx]
+        lower = np.percentile(gaps, 2.5, axis=0)
+        selected.extend(names[j] for j, lo in zip(idx, lower) if means[j] > 0 and (means[j] >= 0.95 * means[first] or lo <= 0))
+    return selected

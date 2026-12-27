@@ -127,6 +127,10 @@ class AnalysisResult:
         L.append(f"TorchClinic report — {d.get('model_name')}")
         if d.get("errors"):
             L.append("Partial report. Failed stages: " + ", ".join(e["stage"] for e in d["errors"]))
+        if d.get("adaptive"):
+            L.append(
+                f"Adaptive mode · 10 latency passes · {d['adaptive']['module_passes']} module passes · exploratory intervals"
+            )
         if d.get("fast"):
             L.append("Fast mode · confirm rankings and tail latency with a standard run")
         dev = d.get("device", {})
@@ -162,6 +166,8 @@ class AnalysisResult:
             L.append(f"layer-timing hook overhead: {ho['overhead_ratio'] * 100:+.1f}% on root forward")
             ci = ho.get("overhead_ratio_ci95")
             if ci:
+                if ci[1] - ci[0] >= 0.5:
+                    L.append("  Wide interval. Repeat under stable load.")
                 L.append(f"  within-run 95% CI [{ci[0]:+.1%}, {ci[1]:+.1%}] (excludes between-run drift)")
             else:
                 L.append("  within-run 95% CI unavailable (needs 10 valid passes per stage and 100 resamples)")
@@ -179,6 +185,9 @@ class AnalysisResult:
             L.append(f"  process RSS {v('process_rss')}; output {v('output_bytes')}. {d.get('memory_model_note')}")
         bn = d.get("bottlenecks")
         if bn:
+            candidates = bn.get("rank_candidates", [])
+            if len(candidates) > 1:
+                L.append(f"Uncertain leader · {len(candidates)} candidates (showing up to 5): " + ", ".join(candidates[:5]))
             L.append(f"top layers by exclusive time (minimum CI-low share {bn.get('alert_threshold', bn['tau']):.1%}):")
             for r in bn["ranking"][:top]:
                 L.append(
