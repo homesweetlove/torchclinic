@@ -124,10 +124,10 @@ class AnalysisResult:
     def summary(self, print_out: bool = True, top: int = 10) -> str:
         d = self.data
         L: list[str] = []
+        L.append(f"TorchClinic report — {d.get('model_name')}")
         if d.get("errors"):
             L.append("Partial report. Failed stages: " + ", ".join(e["stage"] for e in d["errors"]))
         dev = d.get("device", {})
-        L.append(f"TorchClinic report — {d.get('model_name')}")
         L.append(f"device: {dev.get('name')} ({dev.get('type')}, {dev.get('memory_model', '')})")
         s = d.get("structure")
         if s:
