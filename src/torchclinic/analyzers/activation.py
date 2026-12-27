@@ -298,6 +298,7 @@ class _UnitStats:
             "dead_units": np.where(dead)[0].tolist(),
             "constant_units": np.where(const)[0].tolist(),
             "redundant_units": redundant_units,
+            "correlation_measured": self.sim and self.ps_n > 2,
             "redundant_pairs": pairs,
             "removable_units": sorted(removable),
             "removable_fraction": len(removable) / self.c,

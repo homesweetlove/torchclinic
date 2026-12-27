@@ -22,7 +22,7 @@ def diagnose(model: nn.Module, sample_input: Any, *, warmup: int = 3, iterations
         raise ValueError("Include a tensor in sample_input (Tensor, tuple/list of arguments or dict of keywords).")
     if any(type(v) is not int for v in (warmup, iterations)):
         raise ValueError("warmup and iterations must be integers")
-    cfg = AnalysisConfig(warmup=warmup, iterations=iterations)
+    cfg = AnalysisConfig(warmup=warmup, iterations=iterations, max_channels_for_similarity=0)
     device = None if any(True for _ in model.parameters()) or any(True for _ in model.buffers()) else sample.device
     doctor = Doctor(model, cfg, device=device)
     if doctor.device.type not in {"cpu", "cuda"}:

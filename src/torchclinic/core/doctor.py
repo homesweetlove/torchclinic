@@ -195,6 +195,7 @@ class Doctor:
         if inference_only:
             data["notes"] = [
                 "Inference only. No backward, saved-for-backward measurement or optimization trials.",
+                "One batch: channel correlation skipped. Constant outputs do not justify pruning.",
                 "Module hooks may change execution paths. Types are hypotheses. Validate with representative inputs.",
             ]
         device_context = torch.cuda.device(dev) if dev.type == "cuda" else contextlib.nullcontext()

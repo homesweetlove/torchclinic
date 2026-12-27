@@ -18,6 +18,7 @@ def test_quick(tmp_path, capsys):
     assert not report.get("errors")
     assert report["latency"]["n"] == 4 and report["memory"]["dynamic"]["inference_peak_allocated"]["value"] is None
     assert report["activations"]["total_units"] > 0
+    assert not any(a.get("correlation_measured") for a in report["activations"]["layers"].values())
     assert "latency_train" not in report.data and "trials" not in report.data
     assert model.training and not model[1].training and model[0].weight.grad is grad and sample.grad is None
     report.show()
