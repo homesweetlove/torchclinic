@@ -1,6 +1,14 @@
-# TorchClinic
+<p align="center">
+  <strong>English</strong> |
+  <a href="./README.ko.md">한국어</a> |
+  <a href="./README.ja.md">日本語</a> |
+  <a href="./README.zh-CN.md">简体中文</a> |
+  <a href="./README.es.md">Español</a> |
+  <a href="./README.de.md">Deutsch</a> |
+  <a href="./README.fr.md">Français</a>
+</p>
 
-[한국어](README.ko.md)
+# TorchClinic
 
 [Open the ResNet-18 CPU report](https://homesweetlove.github.io/torchclinic.html) · [Example source](examples/quickstart.py)
 
